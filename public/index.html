@@ -120,7 +120,7 @@ button:focus-visible,input:focus-visible,textarea:focus-visible{outline:2px soli
 .lbl{font-size:13px;padding:0 4px;font-variant-numeric:tabular-nums;min-width:28px;text-align:center}
 .tb{height:44px;border:0;background:none;border-radius:8px;padding:0 10px;cursor:pointer;font-size:14px;color:var(--ink)}
 .tb:hover{background:var(--soft)}
-#menu{display:none;flex-direction:column;top:66px;left:12px;min-width:220px;padding:6px}
+#menu{display:none;flex-direction:column;top:66px;left:12px;min-width:220px;padding:6px;z-index:9;max-height:calc(100vh - 78px);overflow:auto}
 #menu.open{display:flex}
 #menu button{height:44px;border:0;background:none;text-align:left;padding:0 12px;border-radius:8px;cursor:pointer;font-size:15px;display:flex;justify-content:space-between;gap:16px;align-items:center}
 #menu button:hover{background:var(--soft)}
