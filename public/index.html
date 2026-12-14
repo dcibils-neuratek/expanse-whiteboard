@@ -113,6 +113,13 @@ button:focus-visible,input:focus-visible,textarea:focus-visible{outline:2px soli
 #zl{border:0;background:none;min-width:58px;height:44px;border-radius:8px;cursor:pointer;font-size:14px;font-variant-numeric:tabular-nums;color:var(--ink)}
 #zl:hover{background:var(--soft)}
 #ctx{display:none;z-index:6;align-items:center;flex-wrap:wrap;max-width:calc(100vw - 24px)}
+#ctx .stamp{font-size:12px;color:var(--mute);padding:0 8px;white-space:nowrap;max-width:200px;overflow:hidden;text-overflow:ellipsis}
+#since{position:fixed;left:50%;bottom:16px;transform:translateX(-50%);width:max-content;max-width:calc(100vw - 24px);z-index:7;display:none;align-items:center;gap:2px;padding:4px 4px 4px 14px;font-size:14px}
+#since .st{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;padding-right:6px}
+body.fac-on #since{bottom:76px}
+body.since-on #hint{display:none}
+body.presenting #since{display:none!important}
+@media (max-width:640px){#since{bottom:132px}body.fac-on #since{bottom:192px}}
 .sw{width:32px;height:44px;border:0;background:none;padding:0;display:grid;place-items:center;cursor:pointer}
 .sw i{width:24px;height:24px;border-radius:50%;box-shadow:inset 0 0 0 1.5px var(--line)}
 .sw.on i{box-shadow:0 0 0 2px var(--panel),0 0 0 4px var(--acc)}
@@ -326,6 +333,7 @@ label.btn input{position:absolute;opacity:0;width:1px;height:1px}
   <p class="small">Changed your mind afterwards? Restore again to a time just before you restored.</p>
   <div class="row"><button class="btn" type="button" id="hno">Cancel</button><button class="btn pri" id="hyes">Restore board</button></div></form>
 </dialog>
+<div class="pn" id="since" role="status"></div>
 <div class="pn" id="mpick" role="listbox" aria-label="Mention someone"></div>
 <div class="pn" id="pbar" role="toolbar" aria-label="Presentation"></div>
 <div class="pn" id="fac" role="status" aria-live="polite"></div>
@@ -424,6 +432,7 @@ function clean(arr){
   let id=String(r.id||'').replace(/[^\w-]/g,'').slice(0,24);if(!id||seen.has(id))id=uid();seen.add(id);
   const i={id,type:r.type,color:HEX.test(r.color)?r.color:null,z:num(r.z,out.length)};
   if(typeof r.g==='string'&&/^[\w-]{1,24}$/.test(r.g))i.g=r.g;if(r.lk)i.lk=true;
+  for(const k of ['cb','kb'])if(typeof r[k]==='string'&&r[k])i[k]=r[k].slice(0,120);for(const k of ['ca','ka'])if(Number.isFinite(r[k]))i[k]=r[k];
   if(r.type==='line')Object.assign(i,{a:ref(r.a),b:ref(r.b),arrow:['end','both','none'].includes(r.arrow)?r.arrow:'end',dash:!!r.dash,sw:clamp(num(r.sw,2),1,12),route:['curve','straight','elbow'].includes(r.route)?r.route:'curve',text:typeof r.text==='string'?r.text.slice(0,500):''});
   else{
    Object.assign(i,{x:num(r.x),y:num(r.y),w:Math.max(1,num(r.w,100)),h:Math.max(1,num(r.h,100)),text:typeof r.text==='string'?r.text.slice(0,5000):''});
@@ -465,7 +474,8 @@ function load(){try{const d=board(JSON.parse(localStorage.getItem(LS)));if(d)ret
 function save(){clearTimeout(svT);svT=setTimeout(()=>{try{localStorage.setItem(mp?LS+':'+BOARD:LS,JSON.stringify(mp?{view:S.view}:S))}catch(e){}},250)}
 function prune(){const ids=new Set(S.items.map(i=>i.id));S.items=S.items.filter(i=>i.type!=='line'||((!i.a.id||ids.has(i.a.id))&&(!i.b.id||ids.has(i.b.id))))}
 /* canonical form, for "did this item change?"; a text item's height is measured per browser, so it is left out */
-const canon=o=>JSON.stringify(o,function(k,v){return v&&typeof v==='object'&&!Array.isArray(v)?Object.fromEntries(Object.entries(v).filter(([q])=>!(v.type==='text'&&q==='h')).sort((a,b)=>a[0]<b[0]?-1:1)):v});
+const STAMPS=['cb','ca','kb','ka'];   // change stamps: set by the server, never part of an edit
+const canon=o=>JSON.stringify(o,function(k,v){return v&&typeof v==='object'&&!Array.isArray(v)?Object.fromEntries(Object.entries(v).filter(([q])=>!(v.type==='text'&&q==='h')&&!(v.type&&STAMPS.includes(q))).sort((a,b)=>a[0]<b[0]?-1:1)):v});
 const sortZ=()=>S.items.sort((a,b)=>a.z-b.z);
 const maxZ=()=>S.items.reduce((m,i)=>Math.max(m,i.z),0),minZ=()=>S.items.reduce((m,i)=>Math.min(m,i.z),0);
 /* history holds per-item patches, so undo only touches what you changed, never a teammate's work */
@@ -599,10 +609,12 @@ function ctxHtml(its){const types=new Set(its.map(i=>i.type)),one=types.size===1
  if(grouped)h+=`<button class="tb" data-act="ungroup" title="Ungroup (Ctrl+Shift+G)">Ungroup</button>`;
  if(nb>1||its.length>1)h+=sep;
  h+=`<button class="ib" data-act="lock" title="Lock (Ctrl+Shift+L)" aria-label="Lock">${ic(IC.lock)}</button>`;
+ const st=its.length===1&&its[0].ca&&mp?its[0]:null;
+ if(st)h=`<span class="stamp" title="${esc(stampTitle(st))}">${esc(stampText(st))}</span>${sep}`+h;
  return h+`<button class="ib" data-act="front" title="Bring to front (])" aria-label="Bring to front">${ic(IC.front)}</button><button class="ib" data-act="back" title="Send to back ([)" aria-label="Send to back">${ic(IC.back)}</button><button class="ib" data-act="dup" title="Duplicate (Ctrl+D)" aria-label="Duplicate">${ic(IC.dup)}</button><button class="ib" data-act="del" title="Delete" aria-label="Delete">${ic(IC.del)}</button>`}
 function placeCtx(its){
  if(!its.length||(drag&&drag.mode!=='pan')||pinch){ctxEl.style.display='none';return}
- const key=its.map(i=>[i.id,i.color,i.kind,i.arrow,i.dash,i.fs,i.route,i.sw,i.g,i.lk].join()).join('|')+(editing||'')+'|'+alignFor;
+ const key=its.map(i=>[i.id,i.color,i.kind,i.arrow,i.dash,i.fs,i.route,i.sw,i.g,i.lk,i.cb,i.ca].join()).join('|')+(editing||'')+'|'+alignFor+'|'+Math.floor(Date.now()/60000);
  if(key!==ctxKey){ctxKey=key;ctxEl.innerHTML=ctxHtml(its)}
  ctxEl.style.display='flex';const r=sr(union(its)),w=ctxEl.offsetWidth,hh=ctxEl.offsetHeight;
  let x=r.x+r.w/2-w/2,y=r.y-hh-18;if(y<68)y=r.y+r.h+18;if(y+hh>innerHeight-8)y=68;
@@ -1186,6 +1198,32 @@ function onSummon(m){const v=m.v;if(!Array.isArray(v)||v.length!==4||!v.every(Nu
  const z=clamp(Math.min(innerWidth/v[2],innerHeight/v[3]),ZMIN,ZMAX);
  animTo({x:innerWidth/2-(v[0]+v[2]/2)*z,y:innerHeight/2-(v[1]+v[3]/2)*z,z},450);toast(`${String(m.by||'Someone').split('@')[0]} brought everyone to their view.`)}
 
+/* ---------- change stamps: who changed what, and what changed since your last visit ---------- */
+const isMe=l=>!!l&&((me&&me.email&&l===me.email)||l===myName());
+function personName(l){if(!l)return'someone';if(isMe(l))return'you';if(!l.includes('@'))return l;
+ for(const p of peers.values())if(p.email===l)return nameOf(p);const p=people.find(p=>p.email===l);return p&&p.name?p.name:l.split('@')[0]}
+const cap=s=>s[0].toUpperCase()+s.slice(1);
+function stampText(it){return(it.ka&&it.ca===it.ka?'Added by ':'Edited by ')+personName(it.cb)+' \u00b7 '+(ago(it.ca-seenSkew)||'just now')}
+function stampTitle(it){const d=t=>new Date(t).toLocaleString();return(it.kb?`Added by ${personName(it.kb)}, ${d(it.ka)}`:'')+(it.ca&&it.ca!==it.ka?`\nLast changed by ${personName(it.cb)}, ${d(it.ca)}`:'')}
+const seenKey=()=>'expanse-seen:'+BOARD;let seenSkew=0;
+function markSeen(){if(!mp||!loaded)return;try{localStorage.setItem(seenKey(),String(Date.now()+seenSkew))}catch(e){}}
+async function sinceLastVisit(m){if(Number.isFinite(m.now))seenSkew=m.now-Date.now();let prev=0;try{prev=+localStorage.getItem(seenKey())||0}catch(e){}
+ if(!prev){markSeen();return}   // first visit: nothing to compare with
+ const changed=S.items.filter(i=>i.ca>prev&&!isMe(i.cb)),log=Array.isArray(m.log)?m.log:[];
+ const removed=new Set(log.filter(e=>e&&e.op==='del'&&e.at>prev&&!isMe(e.by)).flatMap(e=>e.ids||[]));
+ if(!changed.length&&!removed.size)return;
+ await loadPeople();
+ const who=[...new Set([...changed.map(i=>i.cb),...log.filter(e=>e.at>prev&&!isMe(e.by)).map(e=>e.by)])].map(personName);
+ const parts=[changed.length?`${changed.length} item${changed.length===1?'':'s'} changed`:'',removed.size?`${removed.size} removed`:''].filter(Boolean).join(', ');
+ const el=$('#since');el.innerHTML=`<span class="st"><b>${esc(parts)}</b> since you were here \u00b7 by ${esc(who.slice(0,3).join(', ')+(who.length>3?` +${who.length-3}`:''))}</span>`+
+  (changed.length?'<button class="tb" data-s="show">Show</button>':'')+'<button class="ib" data-s="x" title="Dismiss" aria-label="Dismiss"><svg class="ic" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg></button>';
+ el.style.display='flex';document.body.classList.add('since-on');el._ids=changed.map(i=>i.id)}
+$('#since').addEventListener('click',e=>{const b=e.target.closest('[data-s]');if(!b)return;const el=$('#since');
+ if(b.dataset.s==='show'){const its=el._ids.map(byId).filter(Boolean);if(its.length){sel=new Set(its.filter(i=>i.type!=='comment').map(i=>i.id));fitView(its);render()}}
+ el.style.display='none';document.body.classList.remove('since-on');markSeen()});
+for(const ev of ['pointerdown','wheel'])$('#since').addEventListener(ev,e=>e.stopPropagation());
+addEventListener('pagehide',markSeen);document.addEventListener('visibilitychange',()=>{if(document.hidden)markSeen()});setInterval(()=>{if(!document.hidden&&$('#since').style.display!=='flex')markSeen()},60000);
+
 /* ---------- mentions: an @ picker in text and comments ---------- */
 // The server spots "@Full Name" (anyone in the people directory) and "@name@company.com" and notifies them;
 // the picker only helps type a name that will match.
@@ -1227,10 +1265,10 @@ mpick.addEventListener('pointerdown',e=>{e.preventDefault();e.stopPropagation();
 document.addEventListener('pointerdown',e=>{if(mq&&!mpick.contains(e.target))closePick()},true);
 document.addEventListener('focusout',e=>{if(mq&&e.target===mq.el)setTimeout(()=>{if(mq&&document.activeElement!==mq.el)closePick()},0)});
 // "@Name" in comment threads reads as a mention
-function markMentions(html){let out=html;const names=[...new Set([...people.map(p=>p.name),...[...peers.values()].map(nameOf)].filter(Boolean))].sort((a,b)=>b.length-a.length);
- out=out.replace(/@([\w.+-]+@[\w-]+(?:\.[\w-]+)+)/g,'<span class="mnt">@$1</span>');
- for(const n of names){const e=esc(n).replace(/[.*+?^${}()|[\]\\]/g,'\\$&');out=out.replace(new RegExp('(^|[\\s(>])@'+e+'(?![\\p{L}\\p{N}_])','giu'),'$1<span class="mnt">@'+esc(n)+'</span>')}
- return out}
+function markMentions(html){const names=[...new Set([...people.map(p=>p.name),...[...peers.values()].map(nameOf)].filter(Boolean))].sort((a,b)=>b.length-a.length);
+ const alt=['[\\w.+-]+@[\\w-]+(?:\\.[\\w-]+)+',...names.map(n=>esc(n).replace(/[.*+?^${}()|[\]\\]/g,'\\$&'))].join('|');
+ // one pass, longest name first, so "@Diego Cibils" is never also "@Diego"
+ return html.replace(new RegExp('(^|[\\s(>])@('+alt+')(?![\\p{L}\\p{N}_])','giu'),(m,pre,who)=>pre+'<span class="mnt">@'+who+'</span>')}
 // /b/<board>#i=<item>: open on that item (links from the inbox and from email)
 function deepLink(){const m=location.hash.match(/^#i=([A-Za-z0-9_-]{1,40})$/);if(!m)return;const it=byId(m[1]);history.replaceState(null,'',location.pathname+location.search);if(!it)return toast('That item is no longer on this board.');
  const b={x:it.x,y:it.y,w:Math.max(it.w,1),h:Math.max(it.h,1)},z=clamp(Math.min(innerWidth*.5/b.w,innerHeight*.5/b.h,1.2),ZMIN,ZMAX);
@@ -1323,7 +1361,7 @@ function restoreLive(pid){const ids=live.get(pid);live.delete(pid);if(!ids)retur
 function setTitleLocal(t){S.title=t;if(document.activeElement!==titleIn)titleIn.value=t;document.title=(t||'Untitled board')+' – Expanse'}
 function onMsg(m){
  switch(m.t){
- case'init':{setTimeout(deepLink,0);setVote(m.vote,m.mine);setTimeout(()=>setPres(m.pres||null,true),0);setTimer(m.timer,m.now);me=m.you;peers.clear();for(const p of m.peers||[])if(p&&p.id)peers.set(p.id,{...p,t:Date.now()});live.clear();
+ case'init':{setTimeout(()=>sinceLastVisit(m),0);setTimeout(deepLink,0);setVote(m.vote,m.mine);setTimeout(()=>setPres(m.pres||null,true),0);setTimer(m.timer,m.now);me=m.you;peers.clear();for(const p of m.peers||[])if(p&&p.id)peers.set(p.id,{...p,t:Date.now()});live.clear();
   const server=new Map((clean(m.items)||[]).map(i=>[i.id,i])),local=new Map(S.items.map(i=>[i.id,i])),act=activeIds(),next=[];
   synced=new Map();
   for(const [id,it] of server){synced.set(id,canon(it));
@@ -1348,6 +1386,7 @@ function onMsg(m){
  case'vote':setVote(m.vote,m.mine);break;
  case'pres':setPres(m.pres);break;
  case'summon':onSummon(m);break;
+ case'stamp':{for(const r of Array.isArray(m.s)?m.s:[]){const it=Array.isArray(r)&&byId(r[0]);if(!it)continue;it.cb=String(r[1]||'');it.ca=+r[2]||0;if(r[3])it.kb=String(r[3]);if(r[4])it.ka=+r[4]}placeCtx([...sel].map(byId).filter(Boolean));break}
  case'mentioned':{const it=byId(m.item);toast(`${String(m.by||'Someone').split('@')[0]} mentioned you${it&&it.type==='comment'?' in a comment':''}.`);break}
  case'timer':setTimer(m.timer,m.now);break;
  case'err':toast(String(m.msg||'Something went wrong').slice(0,160));break;

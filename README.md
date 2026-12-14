@@ -7,6 +7,7 @@ A team whiteboard in the browser, with live cursors and real-time sync. It inclu
 - **Getting started:** templates.
 - **Output:** PNG and SVG export.
 - **Presenting:** frames become slides in reading order (Shift+P, arrow keys); "Present to everyone" makes the room follow along, with leave and rejoin; "Bring everyone to me" pulls every view to yours.
+- **Change stamps:** every item records who added it and who last changed it, and when (set by the server, kept out of undo). The selected item shows it; opening a board you have visited before tells you what others changed or removed since, with a button to jump to it. The board also keeps a short activity log, ready for an AI "catch me up".
 - **Mentions:** type `@` in a sticky, shape, text or comment to pick a teammate (or write `@someone@company.com`). They get a live nudge if they are on the board, an entry in the inbox on the home page, and an email if email is set up. Links open the board on the item.
 - **Facilitation:** voting sessions (on the selection or the whole board, hidden until the facilitator ends the vote, with a ranked list and "select top 3") and a shared timer with pause, +1 min and a chime.
 - **Safety:** a board home page with trash, and restore to any minute in the last 30 days.

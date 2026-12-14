@@ -58,6 +58,23 @@ function mergeComment(old, inc) {
   return { ...inc, msgs };
 }
 
+/* ---------------- change stamps ---------------- */
+// Every item carries who created it (kb, ka) and who last changed it (cb, ca), set by the server only.
+const STAMPS = ["cb", "ca", "kb", "ka"];
+const GEOMETRY = new Set(["x", "y", "w", "h", "z", "a", "b", "pts", "w0", "h0"]);
+const stable = (v) => Array.isArray(v) ? "[" + v.map(stable).join(",") + "]"
+  : v && typeof v === "object" ? "{" + Object.keys(v).filter((k) => !STAMPS.includes(k)).sort().map((k) => JSON.stringify(k) + ":" + stable(v[k])).join(",") + "}"
+  : JSON.stringify(v);
+/** "add", "edit" (content), "move" (only position, size or order), or null for no real change. */
+function changeKind(old, i) {
+  if (!old) return "add";
+  if (stable(old) === stable(i)) return null;
+  const keys = new Set([...Object.keys(old), ...Object.keys(i)].filter((k) => !STAMPS.includes(k)));
+  for (const k of keys) if (!GEOMETRY.has(k) && stable(old[k]) !== stable(i[k])) return "edit";
+  return "move";
+}
+const LOG_MAX = 400;
+
 /* ---------------- mentions ---------------- */
 // "@Full Name" of someone in the people directory, or "@someone@company.com" for anyone.
 const EMAIL = /^[^\s@]{1,64}@[^\s@]{1,190}\.[^\s@]{2,}$/;
@@ -68,12 +85,16 @@ function mentionsIn(text, people) {
   if (typeof text !== "string" || !text.includes("@")) return out;
   const t = text.toLowerCase();
   for (const m of t.matchAll(AT_EMAIL)) out.add(m[1]);
-  for (const p of people) {
-    if (!p.name) continue;
-    const k = "@" + p.name.toLowerCase();
-    for (let i = t.indexOf(k); i >= 0; i = t.indexOf(k, i + 1)) {
-      const next = t[i + k.length];
-      if (next === undefined || !/[\p{L}\p{N}_]/u.test(next)) { out.add(p.email); break; }
+  // at each "@", only the longest name that fits counts: "@Diego Cibils" is not also a mention of another "Diego"
+  const named = people.filter((p) => p.name).map((p) => ({ k: p.name.toLowerCase(), email: p.email })).sort((x, y) => y.k.length - x.k.length);
+  for (let i = t.indexOf("@"); i >= 0; i = t.indexOf("@", i + 1)) {
+    let best = null;
+    for (const p of named) {
+      if (best && p.k.length < best.length) break;
+      if (!t.startsWith(p.k, i + 1)) continue;
+      const next = t[i + 1 + p.k.length];
+      if (next !== undefined && /[\p{L}\p{N}_]/u.test(next)) continue;
+      if (best === null || best === p.k) { best = p.k; out.add(p.email); } // same name twice: both people
     }
   }
   return out;
@@ -252,6 +273,7 @@ export class Board extends DurableObject {
       vote: votePublic(vote, ballots), mine: vote ? ballots[vk] || [] : [],
       timer: (await this.ctx.storage.get("timer")) || null, now: Date.now(),
       pres: await this.presState(server),
+      log: ((await this.ctx.storage.get("log")) || []).slice(-150),
     }));
     this.broadcast({ t: "join", peer: pub(me) }, server);
     await this.touch();
@@ -310,10 +332,21 @@ export class Board extends DurableObject {
             notes.push({ item: i.id, text: i.text, prev: old && typeof old.text === "string" ? old.text : "" });
           }
         }
+        // stamp what really changed, keep the old stamps on what did not; clients cannot set them
+        const label = me.email || this.who(me), now = Date.now(), kinds = { add: [], edit: [], move: [] };
+        for (const i of items) {
+          const old = this.items.get(i.id), kind = changeKind(old, i);
+          for (const k of STAMPS) delete i[k];
+          if (old) { i.kb = old.kb; i.ka = old.ka; i.cb = old.cb; i.ca = old.ca; } else { i.kb = label; i.ka = now; }
+          if (kind) { i.cb = label; i.ca = now; kinds[kind].push(i.id); }
+          for (const k of STAMPS) if (i[k] == null) delete i[k];
+        }
         for (const i of items) this.items.set(i.id, i);
+        await this.logChanges(label, now, kinds);
         if (notes.length) this.ctx.waitUntil(this.notifyMentions(me, notes).catch((e) => console.error("mentions", e)));
         if (items.length) {
           this.broadcast({ t: "put", id: me.id, items }, ws);
+          ws.send(json({ t: "stamp", s: items.filter((i) => i.ca).map((i) => [i.id, i.cb, i.ca, i.kb || null, i.ka || null]) }));
           const back = items.filter((i, k) => i.type === "comment" && json(i) !== json(sent.find((x) => x.id === i.id)));
           if (back.length) ws.send(json({ t: "put", id: "server", items: back }));
           await this.touch({ by: me.email || (me.p && me.p.n) });
@@ -327,7 +360,9 @@ export class Board extends DurableObject {
         for (let k = 0; k < ids.length; k += 128) {
           await this.ctx.storage.delete(ids.slice(k, k + 128).map((x) => "i:" + x));
         }
+        const gone = ids.filter((x) => this.items.has(x));
         for (const x of ids) this.items.delete(x);
+        await this.logChanges(me.email || this.who(me), Date.now(), { del: gone });
         if (ids.length) {
           this.broadcast({ t: "del", id: me.id, ids }, ws);
           await this.touch({ by: me.email || (me.p && me.p.n) });
@@ -424,6 +459,19 @@ export class Board extends DurableObject {
     }
     await this.ctx.storage.put({ vote, ballots });
     this.sendVote(vote, ballots);
+  }
+
+  /** A short activity log (who added, edited, moved or deleted what), merged per person and kind within two minutes. */
+  async logChanges(by, at, kinds) {
+    const entries = Object.entries(kinds).filter(([, ids]) => ids.length);
+    if (!entries.length) return;
+    const log = (await this.ctx.storage.get("log")) || [];
+    for (const [op, ids] of entries) {
+      const last = log.findLast((e) => e.by === by && e.op === op && at - e.at < 120_000);
+      if (last) { last.ids = [...new Set([...last.ids, ...ids])].slice(-200); last.at = at; }
+      else log.push({ at, by, op, ids: ids.slice(0, 200) });
+    }
+    await this.ctx.storage.put("log", log.slice(-LOG_MAX));
   }
 
   dir() { return this.env.DIRECTORY.get(this.env.DIRECTORY.idFromName("main")); }

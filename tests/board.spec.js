@@ -374,6 +374,11 @@ test("mentions: picker, live nudge, email to allowed domains, inbox and deep lin
   await a.waitForTimeout(500);
   expect((await mail()).length).toBe(1);
 
+  // A second teammate called just "Diego": mentioning "Diego <tag>" must not reach them.
+  const other = await as("Diego", `plaindiego${tag}@example.com`);
+  await open(other, url);
+  await other.close();
+
   // A comment reply mentions Diego back, and the name is highlighted in the thread.
   await b.keyboard.press("c");
   await b.mouse.click(800, 300);
@@ -385,6 +390,7 @@ test("mentions: picker, live nudge, email to allowed domains, inbox and deep lin
   await expect(b.locator("#thList .mnt")).toHaveText(`@Diego ${tag}`);
   await expect(a.locator("#toast")).toContainText(`Ana ${tag} mentioned you in a comment`);
   await expect.poll(async () => (await mail()).length).toBe(2);
+  expect((await mail()).some((m) => m.to.startsWith("plaindiego"))).toBe(false);
 
   // Anyone can be mentioned by email; email only goes to allowed domains, the inbox gets it regardless.
   await a.keyboard.press("Escape");
@@ -406,4 +412,54 @@ test("mentions: picker, live nudge, email to allowed domains, inbox and deep lin
   await home.goto("/");
   await expect(home.locator("#iList .mn")).toBeVisible();
   await expect(home.locator("#iCount")).toBeHidden();
+});
+
+test("change stamps: who changed an item, and what changed since your last visit", async ({ browser }) => {
+  const url = board("stamps");
+  const id = url.split("/").pop();
+  const a = await person(browser, "Diego", errors);
+  await a.addInitScript(() => localStorage.setItem("expanse-email", "diego@example.com"));
+  await open(a, url);
+  await sticky(a, 400, 400, "One");
+  await expect(a.locator("#ctx .stamp")).toHaveText(/^Added by you/);
+
+  // Ana was last here an hour ago.
+  const b = await person(browser, "Ana", errors);
+  await b.addInitScript((k) => {
+    if (!sessionStorage.getItem("seeded")) { sessionStorage.setItem("seeded", "1"); localStorage.setItem(k, String(Date.now() - 3_600_000)); }
+  }, "expanse-seen:" + id);
+
+  // Meanwhile Diego adds one more and deletes a third.
+  await a.keyboard.press("Escape");
+  await sticky(a, 700, 400, "Two");
+  await a.keyboard.press("Escape");
+  await sticky(a, 700, 650, "Three");
+  await a.keyboard.press("Escape");
+  await a.locator(".it.sticky", { hasText: "Three" }).click();
+  await a.keyboard.press("Delete");
+  await expect(a.locator(".it.sticky")).toHaveCount(2);
+
+  await open(b, url);
+  await expect(b.locator("#since")).toContainText("2 items changed, 1 removed since you were here");
+  await expect(b.locator("#since")).toContainText("by Diego");
+  await b.click("#since [data-s=show]");
+  await expect(b.locator("#since")).toBeHidden();
+  await b.keyboard.press("Escape");
+  await b.locator(".it.sticky", { hasText: "Two" }).click();
+  await expect(b.locator("#ctx .stamp")).toHaveText(/^Added by Diego/);
+  await b.reload();
+  await expect(b.locator("#net")).toContainText("Live");
+  await b.waitForTimeout(500);
+  await expect(b.locator("#since")).toBeHidden();
+
+  // Ana edits Two: its stamp moves to her, for Diego too. Stamps never enter undo history.
+  await b.locator(".it.sticky", { hasText: "Two" }).dblclick();
+  await b.keyboard.press("End");
+  await b.keyboard.type(" more");
+  await b.keyboard.press("Escape");
+  await a.locator(".it.sticky", { hasText: "Two more" }).click();
+  await expect(a.locator("#ctx .stamp")).toHaveText(/^Edited by Ana/);
+  await a.keyboard.press("Escape");
+  await a.keyboard.press("Control+z"); // Diego's last action was the delete: undo brings Three back
+  await expect(a.locator(".it.sticky", { hasText: "Three" })).toHaveCount(1);
 });
