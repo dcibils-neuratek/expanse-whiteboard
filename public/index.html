@@ -36,6 +36,11 @@ body{background:var(--bg);color:var(--ink);font:15px/1.4 Inter,system-ui,sans-se
 .shape .txt{position:relative}
 .frame{background:var(--panel);border-radius:6px;box-shadow:0 0 0 1px var(--line)}
 .flab{position:absolute;left:0;bottom:100%;margin-bottom:calc(6px*var(--iz,1));font:600 calc(14px*var(--iz,1))/1.25 'Space Grotesk',Inter,sans-serif;white-space:nowrap;color:var(--ink);opacity:.8;outline:none}
+#lbls{position:absolute;left:0;top:0;width:0;height:0}
+.llab{position:absolute;left:0;top:0;background:var(--bg);color:var(--ink);font:500 14px/1.3 Inter,sans-serif;padding:2px 7px;border-radius:5px;white-space:pre;max-width:320px;text-align:center}
+.llab:empty,.llab.none{display:none}
+.llab .txt{white-space:pre-wrap;width:auto;min-width:1ch;display:inline-block}
+.hd.le{border-radius:50%;background:var(--acc);border-color:#fff;cursor:grab}
 .editing{user-select:text;-webkit-user-select:text;cursor:text!important;outline:none}
 #ov{position:absolute;inset:0;pointer-events:none}
 #ov>div{position:absolute}
@@ -135,7 +140,7 @@ label.btn input{position:absolute;opacity:0;width:1px;height:1px}
 </head>
 <body>
 <div id="stage" class="t-select">
-  <div id="world"><svg id="links"></svg></div>
+  <div id="world"><svg id="links"></svg><div id="lbls"></div></div>
   <div id="ov"></div>
   <div id="cur"></div>
 </div>
@@ -264,7 +269,7 @@ function clean(arr){
   if(!r||!TYPES.includes(r.type))continue;
   let id=String(r.id||'').replace(/[^\w-]/g,'').slice(0,24);if(!id||seen.has(id))id=uid();seen.add(id);
   const i={id,type:r.type,color:HEX.test(r.color)?r.color:null,z:num(r.z,out.length)};
-  if(r.type==='line')Object.assign(i,{a:ref(r.a),b:ref(r.b),arrow:['end','both','none'].includes(r.arrow)?r.arrow:'end',dash:!!r.dash,sw:clamp(num(r.sw,2),1,12)});
+  if(r.type==='line')Object.assign(i,{a:ref(r.a),b:ref(r.b),arrow:['end','both','none'].includes(r.arrow)?r.arrow:'end',dash:!!r.dash,sw:clamp(num(r.sw,2),1,12),route:['curve','straight','elbow'].includes(r.route)?r.route:'curve',text:typeof r.text==='string'?r.text.slice(0,500):''});
   else{
    Object.assign(i,{x:num(r.x),y:num(r.y),w:Math.max(1,num(r.w,100)),h:Math.max(1,num(r.h,100)),text:typeof r.text==='string'?r.text.slice(0,5000):''});
    if(r.type==='shape'){i.kind=KINDS.includes(r.kind)?r.kind:'rect';if(!i.color)i.color='#ffffff'}
@@ -326,8 +331,18 @@ const free=(p,q)=>{const d=Math.hypot(q.x-p.x,q.y-p.y)||1;return{x:p.x,y:p.y,nx:
 function ends(l){const A=byId(l.a.id),B=byId(l.b.id);if((l.a.id&&!A)||(l.b.id&&!B))return null;
  const pa=A?ctr(A):l.a,pb=B?ctr(B):l.b,a=A?anchor(A,pb,l.a.s):free(pa,pb),b=B?anchor(B,pa,l.b.s):free(pb,pa);
  if(A&&!l.a.s&&B)return[a,anchor(B,a,l.b.s)];return[a,b]}
-function linkD(a,b){const d=clamp(Math.hypot(b.x-a.x,b.y-a.y)*.45,24,220);
- return`M${a.x},${a.y} C${a.x+a.nx*d},${a.y+a.ny*d} ${b.x+b.nx*d},${b.y+b.ny*d} ${b.x},${b.y}`}
+function elbow(a,b){const ha=Math.abs(a.nx)>=Math.abs(a.ny),hb=Math.abs(b.nx)>=Math.abs(b.ny);
+ if(ha&&hb){const mx=(a.x+b.x)/2;return[a,{x:mx,y:a.y},{x:mx,y:b.y},b]}
+ if(!ha&&!hb){const my=(a.y+b.y)/2;return[a,{x:a.x,y:my},{x:b.x,y:my},b]}
+ return ha?[a,{x:b.x,y:a.y},b]:[a,{x:a.x,y:b.y},b]}
+function ctrl(a,b){const d=clamp(Math.hypot(b.x-a.x,b.y-a.y)*.45,24,220);return[{x:a.x+a.nx*d,y:a.y+a.ny*d},{x:b.x+b.nx*d,y:b.y+b.ny*d}]}
+function linkD(a,b,r){if(r==='straight')return`M${a.x},${a.y} L${b.x},${b.y}`;
+ if(r==='elbow')return'M'+elbow(a,b).map(p=>p.x+','+p.y).join(' L');
+ const[c1,c2]=ctrl(a,b);return`M${a.x},${a.y} C${c1.x},${c1.y} ${c2.x},${c2.y} ${b.x},${b.y}`}
+function linkMid(a,b,r){if(r==='straight')return{x:(a.x+b.x)/2,y:(a.y+b.y)/2};
+ if(r==='elbow'){const p=elbow(a,b);let L=0;for(let k=1;k<p.length;k++)L+=Math.hypot(p[k].x-p[k-1].x,p[k].y-p[k-1].y);let h=L/2;
+  for(let k=1;k<p.length;k++){const s=Math.hypot(p[k].x-p[k-1].x,p[k].y-p[k-1].y);if(h<=s&&s>0){const t=h/s;return{x:p[k-1].x+(p[k].x-p[k-1].x)*t,y:p[k-1].y+(p[k].y-p[k-1].y)*t}}h-=s}return a}
+ const[c1,c2]=ctrl(a,b);return{x:.125*a.x+.375*c1.x+.375*c2.x+.125*b.x,y:.125*a.y+.375*c1.y+.375*c2.y+.125*b.y}}
 function bbox(i){if(i.type==='line'){const e=ends(i);if(!e)return null;return{x:Math.min(e[0].x,e[1].x),y:Math.min(e[0].y,e[1].y),w:Math.abs(e[1].x-e[0].x),h:Math.abs(e[1].y-e[0].y)}}return{x:i.x,y:i.y,w:i.w,h:i.h}}
 function union(list){let x1=Infinity,y1=Infinity,x2=-Infinity,y2=-Infinity;
  for(const i of list){const b=i.type?bbox(i):i;if(!b)continue;x1=Math.min(x1,b.x);y1=Math.min(y1,b.y);x2=Math.max(x2,b.x+b.w);y2=Math.max(y2,b.y+b.h)}
@@ -373,14 +388,22 @@ function renderItems(){const seen=new Set();
 function renderLinks(){
  let h='<defs>'+LINEC.map((c,i)=>`<marker id="m${i}" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="5" markerHeight="5" orient="auto-start-reverse"><path d="M0,0L10,5L0,10z" style="fill:${c||'var(--ink)'}"/></marker>`).join('')+'</defs>';
  const all=S.items.filter(i=>i.type==='line');if(tmp&&tmp.type==='line')all.push(tmp);
- for(const l of all){const e=ends(l);if(!e)continue;const d=linkD(e[0],e[1]),m=`url(#m${Math.max(0,LINEC.indexOf(l.color))})`;
+ const seenL=new Set();
+ for(const l of all){const e=ends(l);if(!e)continue;const d=linkD(e[0],e[1],l.route),m=`url(#m${Math.max(0,LINEC.indexOf(l.color))})`;
   h+=(sel.has(l.id)?`<path d="${d}" fill="none" stroke="#ff2e7e" stroke-opacity=".3" stroke-width="${l.sw+9}" stroke-linecap="round"/>`:'')+
    `<path d="${d}" fill="none" style="stroke:${l.color||'var(--ink)'}" stroke-width="${l.sw}" stroke-linecap="round"${l.dash?' stroke-dasharray="8 7"':''}${l.arrow!=='none'?` marker-end="${m}"`:''}${l.arrow==='both'?` marker-start="${m}"`:''}/>`+
    (l===tmp?'':`<path class="hit" data-id="${l.id}" d="${d}" fill="none" stroke="transparent" stroke-width="18"/>`)}
  if(tmp&&tmp.type==='pen')h+=`<path d="${penD({pts:tmp.pts,w:1,h:1,w0:1,h0:1})}" fill="none" style="stroke:${tmp.color||'var(--ink)'}" stroke-width="${tmp.sw}" stroke-linecap="round" stroke-linejoin="round"/>`;
- linksG.innerHTML=h}
+ linksG.innerHTML=h;
+ for(const l of all){if(l===tmp)continue;const e=ends(l);if(!e)continue;seenL.add(l.id);let el=lbEls.get(l.id);
+  if(!el){el=document.createElement('div');el.className='llab';el.dataset.id=l.id;el.innerHTML='<span class="txt"></span>';$('#lbls').appendChild(el);lbEls.set(l.id,el)}
+  const t=el.firstChild,ed=editing===l.id;if(!ed&&t.textContent!==(l.text||''))t.textContent=l.text||'';el.classList.toggle('none',!ed&&!l.text);
+  const m=linkMid(e[0],e[1],l.route);el.style.transform=`translate(${m.x}px,${m.y}px) translate(-50%,-50%)`}
+ for(const [id,el] of lbEls)if(!seenL.has(id)){el.remove();lbEls.delete(id)}}
+const lbEls=new Map();
 const box=(r,c)=>`<div class="${c}" style="left:${r.x}px;top:${r.y}px;width:${r.w}px;height:${r.h}px"></div>`;
 function renderOv(){let h='';const its=[...sel].map(byId).filter(Boolean),boxes=its.filter(i=>i.type!=='line');
+ if(its.length===1&&its[0].type==='line'&&!editing&&(!drag||drag.mode==='lend')){const e=ends(its[0]);if(e)for(const [k,q] of [['a',e[0]],['b',e[1]]]){const r=sr({x:q.x,y:q.y,w:0,h:0});h+=`<div class="hd le" data-le="${k}" style="left:${r.x}px;top:${r.y}px" title="Drag to reconnect"></div>`}}
  if(boxes.length){
   if(boxes.length>1)for(const b of boxes)h+=box(sr(b),'sb thin');
   const r=sr(union(boxes));h+=box(r,'sb');
@@ -396,12 +419,12 @@ function ctxHtml(its){const types=new Set(its.map(i=>i.type)),one=types.size===1
  if(pal){const cur=its[0].color;h+=pal.map(c=>`<button class="sw${c===cur?' on':''}" data-act="color" data-v="${c||''}" title="Colour" aria-label="Colour ${c||'default'}"><i style="background:${c||(one==='frame'?'var(--panel)':'var(--ink)')}"></i></button>`).join('')+sep}
  if(one==='shape')h+=KINDS.map(k=>`<button class="ib${its[0].kind===k?' on':''}" data-act="kind" data-v="${k}" title="${k[0].toUpperCase()+k.slice(1)}" aria-label="${k}">${ic(IC[k==='rect'?'rect':k])}</button>`).join('')+sep;
  if(one==='text'||one==='shape')h+=`<button class="ib" data-act="fs" data-v="-" title="Smaller text" aria-label="Smaller text">${ic(IC.minus)}</button><span class="lbl">${Math.round(its[0].fs)}</span><button class="ib" data-act="fs" data-v="+" title="Larger text" aria-label="Larger text">${ic(IC.plus)}</button>`+sep;
- if(one==='line')h+=`<button class="tb" data-act="arrow">${{end:'Arrow at end',both:'Arrows both ends',none:'No arrows'}[its[0].arrow]}</button><button class="ib${its[0].dash?' on':''}" data-act="dash" title="Dashed" aria-label="Dashed">${ic(IC.dash)}</button>`+sep;
- if(its.length===1&&['sticky','shape','text','frame'].includes(one))h+=`<button class="ib" data-act="edit" title="Edit text (Enter)" aria-label="Edit text">${ic(IC.edit)}</button>`;
+ if(one==='line')h+=`<button class="tb" data-act="route">${{curve:'Curved',straight:'Straight',elbow:'Elbow'}[its[0].route||'curve']}</button><button class="tb" data-act="sw">${{2:'Thin',4:'Medium',6:'Thick'}[its[0].sw]||'Thin'}</button><button class="tb" data-act="arrow">${{end:'Arrow at end',both:'Arrows both ends',none:'No arrows'}[its[0].arrow]}</button><button class="ib${its[0].dash?' on':''}" data-act="dash" title="Dashed" aria-label="Dashed">${ic(IC.dash)}</button>`+sep;
+ if(its.length===1&&['sticky','shape','text','frame','line'].includes(one))h+=`<button class="ib" data-act="edit" title="Edit text (Enter)" aria-label="Edit text">${ic(IC.edit)}</button>`;
  return h+`<button class="ib" data-act="front" title="Bring to front (])" aria-label="Bring to front">${ic(IC.front)}</button><button class="ib" data-act="back" title="Send to back ([)" aria-label="Send to back">${ic(IC.back)}</button><button class="ib" data-act="dup" title="Duplicate (Ctrl+D)" aria-label="Duplicate">${ic(IC.dup)}</button><button class="ib" data-act="del" title="Delete" aria-label="Delete">${ic(IC.del)}</button>`}
 function placeCtx(its){
  if(!its.length||(drag&&drag.mode!=='pan')||pinch){ctxEl.style.display='none';return}
- const key=its.map(i=>[i.id,i.color,i.kind,i.arrow,i.dash,i.fs].join()).join('|')+(editing||'');
+ const key=its.map(i=>[i.id,i.color,i.kind,i.arrow,i.dash,i.fs,i.route,i.sw].join()).join('|')+(editing||'');
  if(key!==ctxKey){ctxKey=key;ctxEl.innerHTML=ctxHtml(its)}
  ctxEl.style.display='flex';const r=sr(union(its)),w=ctxEl.offsetWidth,hh=ctxEl.offsetHeight;
  let x=r.x+r.w/2-w/2,y=r.y-hh-18;if(y<68)y=r.y+r.h+18;if(y+hh>innerHeight-8)y=68;
@@ -488,20 +511,22 @@ ctxEl.addEventListener('click',e=>{const b=e.target.closest('[data-act]');if(!b)
   case'fs':its.forEach(i=>i.fs=clamp(Math.round(i.fs*(v==='+'?1.2:1/1.2)),6,240));break;
   case'arrow':its.forEach(i=>i.arrow={end:'both',both:'none',none:'end'}[i.arrow]);break;
   case'dash':its.forEach(i=>i.dash=!i.dash);break;
+  case'route':its.forEach(i=>i.route={curve:'straight',straight:'elbow',elbow:'curve'}[i.route||'curve']);last.route=its[0].route;break;
+  case'sw':its.forEach(i=>i.sw={2:4,4:6,6:2}[i.sw]||2);break;
   case'front':return order(1);case'back':return order(-1);case'dup':return duplicate();case'del':return del();
   case'edit':return startEdit(its[0].id)}
  commit(bf)});
 
 /* ---------- text editing ---------- */
-function startEdit(id){const it=byId(id);if(!it||!['sticky','text','shape','frame'].includes(it.type))return;
+function startEdit(id){const it=byId(id);if(!it||!['sticky','text','shape','frame','line'].includes(it.type))return;
  if(editing)finishEdit();setTool('select');sel=new Set([id]);editing=id;edBefore=snap();render();
- const el=els.get(id),t=it.type==='frame'?el.firstChild:el.querySelector('.txt');
+ const el=it.type==='line'?lbEls.get(id):els.get(id);if(!el){editing=null;return}const t=it.type==='frame'?el.firstChild:el.querySelector('.txt');if(it.type==='line')el.classList.remove('none');
  try{t.contentEditable='plaintext-only'}catch(e){}if(t.contentEditable!=='plaintext-only')t.contentEditable='true';
  t.classList.add('editing');t.focus();const r=document.createRange();r.selectNodeContents(t);const s=getSelection();s.removeAllRanges();s.addRange(r);
- t.oninput=()=>{it.text=t.innerText.replace(/\n$/,'');sendLive([it]);if(it.type==='sticky'){el._f='';fit(el,it)}if(it.type==='text')it.h=el.offsetHeight;renderOv();drawMM()};
+ t.oninput=()=>{it.text=t.innerText.replace(/\n$/,'');sendLive([it]);if(it.type==='line')renderLinks();if(it.type==='sticky'){el._f='';fit(el,it)}if(it.type==='text')it.h=el.offsetHeight;renderOv();drawMM()};
  t.onblur=()=>finishEdit();
- t.onkeydown=e=>{e.stopPropagation();if(e.key==='Escape'||(e.key==='Enter'&&(it.type==='frame'||e.ctrlKey||e.metaKey))){e.preventDefault();t.blur()}}}
-function finishEdit(){if(!editing)return;const id=editing,it=byId(id),el=els.get(id);editing=null;
+ t.onkeydown=e=>{e.stopPropagation();if(e.key==='Escape'||(e.key==='Enter'&&(it.type==='frame'||it.type==='line'||e.ctrlKey||e.metaKey))){e.preventDefault();t.blur()}}}
+function finishEdit(){if(!editing)return;const id=editing,it=byId(id),el=it&&it.type==='line'?lbEls.get(id):els.get(id);editing=null;
  const t=el&&el.querySelector('.editing');
  if(t){t.contentEditable='false';t.classList.remove('editing');t.oninput=t.onblur=t.onkeydown=null;if(it)it.text=t.innerText.replace(/\n$/,'')}
  getSelection().removeAllRanges();
@@ -527,15 +552,17 @@ stage.addEventListener('pointerdown',e=>{
  const bf=snap();
  if(tool==='select'){
   const one=byId([...sel][0]);
+  const le=e.target.closest('[data-le]');
+  if(le&&one&&one.type==='line'){drag={mode:'lend',bf,end:le.dataset.le,it:one};return}
   if(hd&&one){drag={mode:'resize',bf,c:hd.dataset.h,o:{...one},it:one};return}
-  if(dot&&one){tmp={id:'tmp',type:'line',a:{id:one.id,s:dot.dataset.dot},b:{x:p.x,y:p.y},arrow:'end',dash:false,sw:2,color:null};drag={mode:'line',bf,fromDot:true};render();return}
+  if(dot&&one){tmp={id:'tmp',type:'line',a:{id:one.id,s:dot.dataset.dot},b:{x:p.x,y:p.y},arrow:'end',dash:false,sw:2,color:null,route:last.route||'curve',text:''};drag={mode:'line',bf,fromDot:true};render();return}
   if(hit){const id=hit.dataset.id;if(e.shiftKey){sel.has(id)?sel.delete(id):sel.add(id)}else if(!sel.has(id))sel=new Set([id]);
    if(!sel.has(id)){render();return}drag={mode:'move',bf,p,o:moveSet(),moved:false};render();return}
   if(!e.shiftKey)sel.clear();drag={mode:'marq',a:p,base:new Set(sel)};marq={x:p.x,y:p.y,w:0,h:0};render();return}
  if(tool==='sticky'||tool==='text'){const it=mk[tool](p.x,p.y);S.items.push(it);startEdit(it.id);edBefore=bf;return}
  if(tool==='rect'||tool==='ellipse'||tool==='frame'){const it=tool==='frame'?mk.frame(p.x,p.y):mk.shape(p.x,p.y,tool);
   tool==='frame'?S.items.unshift(it):S.items.push(it);sel=new Set([it.id]);drag={mode:'create',bf,it,a:p};render();return}
- if(tool==='line'){const t=hit&&byId(hit.dataset.id);tmp={id:'tmp',type:'line',a:t&&t.type!=='line'?{id:t.id}:{x:p.x,y:p.y},b:{x:p.x,y:p.y},arrow:'end',dash:false,sw:2,color:null};drag={mode:'line',bf};render();return}
+ if(tool==='line'){const t=hit&&byId(hit.dataset.id);tmp={id:'tmp',type:'line',a:t&&t.type!=='line'?{id:t.id}:{x:p.x,y:p.y},b:{x:p.x,y:p.y},arrow:'end',dash:false,sw:2,color:null,route:last.route||'curve',text:''};drag={mode:'line',bf};render();return}
  if(tool==='pen'){sel.clear();tmp={type:'pen',pts:[p.x,p.y],color:last.pen,sw:3};drag={mode:'pen',bf};render()}
 });
 function resize(d,p,keep){const o=d.o,it=d.it,c=d.c;
@@ -559,6 +586,9 @@ stage.addEventListener('pointermove',e=>{
    render();break}
   case'create':{const it=drag.it,a=drag.a;let w=p.x-a.x,h=p.y-a.y;if(e.shiftKey){const m=Math.max(Math.abs(w),Math.abs(h));w=Math.sign(w||1)*m;h=Math.sign(h||1)*m}
    it.x=Math.round(Math.min(a.x,a.x+w));it.y=Math.round(Math.min(a.y,a.y+h));it.w=Math.max(1,Math.round(Math.abs(w)));it.h=Math.max(1,Math.round(Math.abs(h)));sendLive([it]);render();break}
+  case'lend':{const l=drag.it,other=l[drag.end==='a'?'b':'a'];l[drag.end]={x:Math.round(p.x),y:Math.round(p.y)};
+   const el=document.elementFromPoint(e.clientX,e.clientY),t=el&&el.closest&&el.closest('[data-id]'),it=t&&byId(t.dataset.id);
+   hoverT=it&&it.type!=='line'&&it.id!==other.id?it.id:null;sendLive([l]);render();break}
   case'line':{tmp.b={x:p.x,y:p.y};const el=document.elementFromPoint(e.clientX,e.clientY),t=el&&el.closest&&el.closest('[data-id]'),it=t&&byId(t.dataset.id);
    hoverT=it&&it.type!=='line'&&it.id!==tmp.a.id?it.id:null;render();break}
   case'pen':{const q=tmp.pts;if(Math.hypot(p.x-q[q.length-2],p.y-q[q.length-1])*S.view.z>2){q.push(+p.x.toFixed(1),+p.y.toFixed(1));renderLinks()}break}
@@ -576,6 +606,7 @@ function endDrag(cancel){if(!drag)return;const d=drag;drag=null;stage.classList.
      const n={...src,id:uid(),z:maxZ()+1,text:'',x:Math.round(l.b.x-src.w/2),y:Math.round(l.b.y-src.h/2)};S.items.push(n);l.b={id:n.id};l.id=uid();l.z=n.z;S.items.push(l);sel=new Set([n.id]);commit(d.bf);startEdit(n.id);break}}
    const e2=ends(l);if(!e2||(!tgt&&Math.hypot(e2[1].x-e2[0].x,e2[1].y-e2[0].y)<12)){render();break}
    l.id=uid();l.z=maxZ()+1;S.items.push(l);sel=new Set([l.id]);setTool('select');commit(d.bf);break}
+  case'lend':{const l=d.it,t=hoverT;hoverT=null;if(t)l[d.end]={id:t};commit(d.bf);break}
   case'pen':{const q=tmp.pts;tmp=null;if(cancel){render();break}if(q.length===2)q.push(q[0]+.5,q[1]);S.items.push({...penFrom(q,last.pen,3),z:maxZ()+1});commit(d.bf);break}
  }}
 function up(e){pointers.delete(e.pointerId);if(pinch){if(pointers.size<2){pinch=null;save();renderOv()}return}endDrag(false)}
