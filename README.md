@@ -19,6 +19,10 @@ npx wrangler dev
 npx wrangler deploy
 ```
 
+## Continuous deploy
+
+Every push to `main` deploys through `.github/workflows/deploy.yml`, which builds first, then runs `wrangler deploy`. You can also start it by hand from the Actions tab. It needs one repository secret, `CLOUDFLARE_API_TOKEN`: a token made from the "Edit Cloudflare Workers" template. The target account is pinned by `account_id` in `wrangler.jsonc`.
+
 ## Sync model
 
 - Last writer wins per item. Undo history is a list of per-item patches, so undoing reverts only your own changes.

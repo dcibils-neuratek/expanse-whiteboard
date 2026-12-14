@@ -1,6 +1,9 @@
 {
   "name": "expanse-whiteboard",
+  "account_id": "b7881b45d16af748100726e4c6f4a825",
   "main": "src/worker.js",
+  "workers_dev": true,
+  "preview_urls": false,
   "compatibility_date": "2026-11-01",
   "rules": [{ "type": "Text", "globs": ["**/*.html"], "fallthrough": false }],
   "durable_objects": {
