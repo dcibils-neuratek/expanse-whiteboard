@@ -49,6 +49,15 @@ const html = (body) =>
     },
   });
 
+function mergeComment(old, inc) {
+  if (!old || old.type !== "comment") return inc;
+  const list = (x) => (Array.isArray(x && x.msgs) ? x.msgs : []).filter((m) => m && typeof m.id === "string");
+  const by = new Map(list(old).map((m) => [m.id, m]));
+  for (const m of list(inc)) { const o = by.get(m.id); by.set(m.id, o && o.del ? o : m); }
+  const msgs = [...by.values()].sort((a, b) => (+a.at || 0) - (+b.at || 0)).slice(-100);
+  return { ...inc, msgs };
+}
+
 function validItem(i) {
   return (
     i && typeof i === "object" && !Array.isArray(i) &&
@@ -222,7 +231,9 @@ export class Board extends DurableObject {
       case "put": {
         await this.load();
         if (!Array.isArray(m.items)) return;
-        const items = m.items.filter(validItem);
+        const sent = m.items.filter(validItem);
+        // comment threads merge replies by id, so two people replying at once both land
+        const items = sent.map((i) => (i.type === "comment" ? mergeComment(this.items.get(i.id), i) : i)).filter(validItem);
         const fresh = items.filter((i) => !this.items.has(i.id)).length;
         if (this.items.size + fresh > MAX_ITEMS) {
           ws.send(json({ t: "err", msg: `This board is full (${MAX_ITEMS} items).` }));
@@ -235,6 +246,8 @@ export class Board extends DurableObject {
         for (const i of items) this.items.set(i.id, i);
         if (items.length) {
           this.broadcast({ t: "put", id: me.id, items }, ws);
+          const back = items.filter((i, k) => i.type === "comment" && json(i) !== json(sent.find((x) => x.id === i.id)));
+          if (back.length) ws.send(json({ t: "put", id: "server", items: back }));
           await this.touch({ by: me.email || (me.p && me.p.n) });
         }
         return;

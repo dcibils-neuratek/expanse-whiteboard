@@ -43,6 +43,44 @@ body{background:var(--bg);color:var(--ink);font:15px/1.4 Inter,system-ui,sans-se
 .hd.le{border-radius:50%;background:var(--acc);border-color:#fff;cursor:grab}
 .editing{user-select:text;-webkit-user-select:text;cursor:text!important;outline:none}
 #ov{position:absolute;inset:0;pointer-events:none}
+.it.comment{width:0;height:0}
+.pin{position:absolute;left:0;bottom:0;width:34px;height:34px;transform:scale(var(--iz,1));transform-origin:0 100%;border-radius:50% 50% 50% 4px;background:var(--acc);color:#fff;display:grid;place-items:center;font:600 12px Inter,sans-serif;box-shadow:0 2px 8px #0004;border:2px solid #fff;cursor:pointer;user-select:none}
+.pin b{position:absolute;top:-8px;right:-8px;background:var(--ink);color:var(--bg);border-radius:9px;font-size:10px;min-width:18px;height:18px;display:grid;place-items:center;padding:0 4px}
+.pin b:empty{display:none}
+.it.comment.res .pin{background:#8a9aa1}
+.it.comment.on .pin{box-shadow:0 0 0 3px var(--acc),0 2px 8px #0004}
+.it.comment.hid{display:none}
+#ov .pin{bottom:auto;transform:translateY(-100%);pointer-events:none}
+#thread{display:none;z-index:7;flex-direction:column;width:310px;max-height:min(62vh,480px);padding:0;gap:0}
+#thread .th-h{display:flex;align-items:center;gap:2px;padding:4px 4px 4px 14px;border-bottom:1px solid var(--line)}
+#thread .th-h b{flex:1;font-size:14px}
+#thList{overflow:auto;padding:6px 0}
+#thList:empty{display:none}
+.msg{padding:8px 14px}
+.msg .mh{display:flex;align-items:center;gap:8px;font-size:13px}
+.msg .mh i{width:24px;height:24px;border-radius:50%;background:var(--acc);color:#fff;display:grid;place-items:center;font:600 10px Inter,sans-serif;font-style:normal;flex:none}
+.msg .mh span{opacity:.6;flex:1}
+.msg .mh button{border:0;background:none;cursor:pointer;opacity:.55;font-size:12px;padding:2px 4px;border-radius:4px}
+.msg .mh button:hover{opacity:1;background:var(--soft)}
+.msg p{margin:4px 0 0 32px;font-size:14px;line-height:1.4;white-space:pre-wrap;overflow-wrap:anywhere}
+.msg.gone p{opacity:.5;font-style:italic}
+#thForm{display:flex;gap:6px;padding:8px;border-top:1px solid var(--line);align-items:flex-end}
+#thIn{flex:1;resize:none;border:1px solid var(--line);border-radius:8px;background:var(--bg);color:var(--ink);font:14px/1.4 Inter,sans-serif;padding:8px 10px;min-height:40px;max-height:140px}
+#thForm .btn{height:40px;padding:0 14px}
+#cbtn{position:relative}
+#cbtn b{position:absolute;top:4px;right:3px;background:var(--acc);color:#fff;border-radius:8px;font-size:10px;min-width:16px;height:16px;display:grid;place-items:center;padding:0 3px}
+#cbtn b:empty{display:none}
+#clist{display:none;flex-direction:column;right:12px;top:72px;width:320px;max-height:min(70vh,560px);padding:0;gap:0;z-index:6}
+#clist .th-h{display:flex;align-items:center;gap:8px;padding:10px 14px;border-bottom:1px solid var(--line);font-size:14px}
+#clist .th-h b{flex:1}
+#clist label{font-size:13px;display:flex;gap:6px;align-items:center;cursor:pointer}
+#clItems{overflow:auto}
+#clItems button{display:block;width:100%;text-align:left;border:0;background:none;padding:10px 14px;cursor:pointer;border-bottom:1px solid var(--line)}
+#clItems button:hover{background:var(--soft)}
+#clItems button span{display:block;font-size:12px;opacity:.6;margin-bottom:3px}
+#clItems button p{margin:0;font-size:14px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#clItems button.res p{opacity:.55;text-decoration:line-through}
+#clItems .none{padding:18px 14px;font-size:14px;opacity:.6}
 #ov>div{position:absolute}
 .sb{border:1.5px solid var(--acc);border-radius:3px}
 .sb.thin{border-width:1px;opacity:.55}
@@ -167,11 +205,21 @@ label.btn input{position:absolute;opacity:0;width:1px;height:1px}
 <div class="pn" id="follow"><span id="fwho"></span><button class="tb" id="fstop">Stop following</button></div>
 <div class="pn" id="acts">
   <div id="people" aria-label="People on this board"></div>
+  <button class="ib" id="cbtn" title="Comments" aria-label="Comments"><svg class="ic" viewBox="0 0 24 24"><path d="M4 5h16v11H10l-5 4v-4H4z"/></svg><b id="ccount"></b></button>
   <button class="ib" id="undo" title="Undo (Ctrl+Z)" aria-label="Undo"><svg class="ic" viewBox="0 0 24 24"><path d="M9 14L4 9l5-5M4 9h10.5a5.5 5.5 0 0 1 0 11H11"/></svg></button>
   <button class="ib" id="redo" title="Redo (Ctrl+Shift+Z)" aria-label="Redo"><svg class="ic" viewBox="0 0 24 24"><path d="M15 14l5-5-5-5M20 9H9.5a5.5 5.5 0 0 0 0 11H13"/></svg></button>
 </div>
 <div class="pn" id="bar" role="toolbar" aria-label="Tools"></div>
 <div class="pn" id="ctx" role="toolbar" aria-label="Selection"></div>
+<div class="pn" id="thread" role="dialog" aria-label="Comment thread">
+  <div class="th-h"><b id="thTitle">Comment</b><button class="tb" id="thRes" type="button">Resolve</button><button class="ib" id="thDel" type="button" title="Delete thread" aria-label="Delete thread"><svg class="ic" viewBox="0 0 24 24"><path d="M4 7h16M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3"/></svg></button><button class="ib" id="thX" type="button" title="Close (Esc)" aria-label="Close"><svg class="ic" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg></button></div>
+  <div id="thList"></div>
+  <form id="thForm"><textarea id="thIn" rows="1" maxlength="1000" placeholder="Add a comment" aria-label="Comment"></textarea><button class="btn pri" id="thSend">Send</button></form>
+</div>
+<div class="pn" id="clist" aria-label="Comments">
+  <div class="th-h"><b>Comments</b><label><input type="checkbox" id="clRes"> Show resolved</label></div>
+  <div id="clItems"></div>
+</div>
 <div class="pn" id="mmw"><canvas id="mm" aria-label="Minimap"></canvas></div>
 <div class="pn" id="zm">
   <button class="ib" id="zout" title="Zoom out (-)" aria-label="Zoom out"><svg class="ic" viewBox="0 0 24 24"><path d="M5 12h14"/></svg></button>
@@ -250,8 +298,8 @@ const IC={
  line:'M5 18C10 18 9 6 18 6M14 3l4 3-3 4',pen:'M4 20l1-4L16.5 4.5a2.1 2.1 0 0 1 3 3L8 19zM14.5 6.5l3 3',frame:'M7 3v18M17 3v18M3 7h18M3 17h18',
  round:'M8 5h8a4 4 0 0 1 4 4v6a4 4 0 0 1-4 4H8a4 4 0 0 1-4-4V9a4 4 0 0 1 4-4z',diamond:'M12 3l9 9-9 9-9-9z',triangle:'M12 4l9 16H3z',
  front:'M12 19V6M6 11l6-6 6 6',back:'M12 5v13M6 13l6 6 6-6',dup:'M9 9h11v11H9zM5 15V4h11',del:'M4 7h16M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3',
- edit:'M5 7V5h14v2M12 5v14M9 19h6',image:'M4 5h16v14H4zM4 16l5-5 4 4 3-3 4 4M15 9.5a1.5 1.5 0 1 0 .01 0',dash:'M3 12h4M10 12h4M17 12h4',minus:'M7 12h10',plus:'M12 7v10M7 12h10'};
-const TOOLS=[['select','Select','V'],['hand','Pan','H'],['sticky','Sticky note','N'],['text','Text','T'],['rect','Rectangle','R'],['ellipse','Ellipse','O'],['line','Connector','L'],['pen','Pen','P'],['frame','Frame','F'],['image','Image','I']];
+ edit:'M5 7V5h14v2M12 5v14M9 19h6',image:'M4 5h16v14H4zM4 16l5-5 4 4 3-3 4 4M15 9.5a1.5 1.5 0 1 0 .01 0',dash:'M3 12h4M10 12h4M17 12h4',minus:'M7 12h10',plus:'M12 7v10M7 12h10',comment:'M4 5h16v11H10l-5 4v-4H4z'};
+const TOOLS=[['select','Select','V'],['hand','Pan','H'],['sticky','Sticky note','N'],['text','Text','T'],['rect','Rectangle','R'],['ellipse','Ellipse','O'],['line','Connector','L'],['pen','Pen','P'],['frame','Frame','F'],['comment','Comment','C'],['image','Image','I']];
 
 let S,sel=new Set(),tool='select',editing=null,edBefore=null,drag=null,spaceDown=false,tmp=null,hoverT=null,marq=null,clip=null,clipText='';
 let hist=[],fut=[],ctxKey='',mmT=null,mmq=0,svT=0;
@@ -275,6 +323,8 @@ function clean(arr){
    if(r.type==='shape'){i.kind=KINDS.includes(r.kind)?r.kind:'rect';if(!i.color)i.color='#ffffff'}
    if(r.type==='text'||r.type==='shape')i.fs=clamp(num(r.fs,18),6,240);
    if(r.type==='sticky'&&!i.color)i.color=PAL[0];
+   if(r.type==='comment'){Object.assign(i,{w:1,h:1,text:'',color:null,resolved:!!r.resolved});
+    i.msgs=(Array.isArray(r.msgs)?r.msgs:[]).filter(m=>m&&typeof m==='object').slice(-100).map(m=>({id:String(m.id||'').replace(/[^\w-]/g,'').slice(0,24)||uid(),n:typeof m.n==='string'&&m.n.trim()?m.n.slice(0,32):'Guest',at:num(m.at),text:m.del||typeof m.text!=='string'?'':m.text.slice(0,1000),...(m.del?{del:true}:{}),...(typeof m.e==='string'&&m.e?{e:m.e.slice(0,80)}:{})})).sort((a,b)=>a.at-b.at)}
    if(r.type==='image'){const src=typeof r.src==='string'?r.src:'';if(!/^[a-f0-9]{64}$/.test(src)&&!/^data:image\/(png|jpeg|webp|gif);base64,[A-Za-z0-9+/=]+$/.test(src))continue;i.src=src}
    if(r.type==='pen'){i.pts=(Array.isArray(r.pts)?r.pts:[]).slice(0,40000).map(n=>num(n));if(i.pts.length%2)i.pts.pop();i.w0=Math.max(1,num(r.w0,i.w));i.h0=Math.max(1,num(r.h0,i.h));i.sw=clamp(num(r.sw,3),1,40)}
   }
@@ -368,9 +418,12 @@ function fit(el,it){const key=it.text+'|'+it.w+'|'+it.h;if(el._f===key)return;el
  let fs=Math.min(40,it.w/5.5);t.style.fontSize=fs+'px';while(fs>7&&(t.scrollHeight>it.h-24||t.scrollWidth>t.clientWidth+1)){fs-=1;t.style.fontSize=fs+'px'}}
 function make(it){const el=document.createElement('div');el.className='it '+it.type;
  if(it.type==='frame'){el.innerHTML='<div class="flab"></div>';el.firstChild.dataset.id=it.id}
- else{el.dataset.id=it.id;el.innerHTML=it.type==='shape'?'<svg></svg><div class="txt"></div>':it.type==='pen'?'<svg width="1" height="1"><path fill="none" stroke-linecap="round" stroke-linejoin="round"/></svg>':it.type==='image'?'<img alt="" draggable="false">':'<div class="txt"></div>'}
+ else{el.dataset.id=it.id;el.innerHTML=it.type==='shape'?'<svg></svg><div class="txt"></div>':it.type==='pen'?'<svg width="1" height="1"><path fill="none" stroke-linecap="round" stroke-linejoin="round"/></svg>':it.type==='image'?'<img alt="" draggable="false">':it.type==='comment'?'<div class="pin"><span></span><b></b></div>':'<div class="txt"></div>'}
  return el}
 function update(el,it){const s=el.style,ed=editing===it.id;s.transform=`translate(${it.x}px,${it.y}px)`;s.width=it.w+'px';
+ if(it.type==='comment'){s.width=s.height='0';const live=liveMsgs(it),c=it.resolved?'\u2713':initials((live[0]||{n:'?'}).n),n=live.length>1?String(live.length):'';
+  const pn=el.firstChild;if(pn.firstChild.textContent!==c)pn.firstChild.textContent=c;if(pn.lastChild.textContent!==n)pn.lastChild.textContent=n;
+  el.classList.toggle('res',it.resolved);el.classList.toggle('on',sel.has(it.id));el.classList.toggle('hid',it.resolved&&!showRes&&!sel.has(it.id));return}
  if(it.type==='frame'){s.height=it.h+'px';s.background=it.color||'';if(!ed&&el.firstChild.textContent!==it.text)el.firstChild.textContent=it.text;return}
  const t=el.querySelector('.txt');if(t&&!ed&&t.textContent!==it.text)t.textContent=it.text;
  if(it.type==='sticky'){s.height=it.h+'px';s.background=it.color;fit(el,it)}
@@ -380,7 +433,7 @@ function update(el,it){const s=el.style,ed=editing===it.id;s.transform=`translat
  else if(it.type==='image'){s.height=it.h+'px';const im=el.firstChild,u=assetUrl(it.src);if(im.getAttribute('src')!==u)im.setAttribute('src',u)}
  else if(it.type==='pen'){s.height=it.h+'px';const p=el.querySelector('path');p.setAttribute('d',penD(it));p.style.stroke=it.color||'var(--ink)';p.setAttribute('stroke-width',it.sw)}}
 function renderItems(){const seen=new Set();
- const order=[...S.items.filter(i=>i.type==='frame'),...S.items.filter(i=>i.type!=='frame'&&i.type!=='line')];
+ const order=[...S.items.filter(i=>i.type==='frame'),...S.items.filter(i=>i.type!=='frame'&&i.type!=='line'&&i.type!=='comment'),...S.items.filter(i=>i.type==='comment')];
  order.forEach((it,idx)=>{seen.add(it.id);let el=els.get(it.id);if(!el){el=make(it);els.set(it.id,el)}
   if(world.children[idx]!==el)world.insertBefore(el,world.children[idx]);update(el,it)});
  for(const [id,el] of els)if(!seen.has(id)){el.remove();els.delete(id)}
@@ -402,7 +455,7 @@ function renderLinks(){
  for(const [id,el] of lbEls)if(!seenL.has(id)){el.remove();lbEls.delete(id)}}
 const lbEls=new Map();
 const box=(r,c)=>`<div class="${c}" style="left:${r.x}px;top:${r.y}px;width:${r.w}px;height:${r.h}px"></div>`;
-function renderOv(){let h='';const its=[...sel].map(byId).filter(Boolean),boxes=its.filter(i=>i.type!=='line');
+function renderOv(){let h='';const its=[...sel].map(byId).filter(Boolean),boxes=its.filter(i=>i.type!=='line'&&i.type!=='comment');
  if(its.length===1&&its[0].type==='line'&&!editing&&(!drag||drag.mode==='lend')){const e=ends(its[0]);if(e)for(const [k,q] of [['a',e[0]],['b',e[1]]]){const r=sr({x:q.x,y:q.y,w:0,h:0});h+=`<div class="hd le" data-le="${k}" style="left:${r.x}px;top:${r.y}px" title="Drag to reconnect"></div>`}}
  if(boxes.length){
   if(boxes.length>1)for(const b of boxes)h+=box(sr(b),'sb thin');
@@ -411,9 +464,10 @@ function renderOv(){let h='';const its=[...sel].map(byId).filter(Boolean),boxes=
    for(const [k,cx,cy] of [['nw',0,0],['ne',1,0],['sw',0,1],['se',1,1]])h+=`<div class="hd" data-h="${k}" style="left:${r.x+r.w*cx}px;top:${r.y+r.h*cy}px"></div>`;
    if(!drag&&['sticky','shape','text','image'].includes(boxes[0].type))
     for(const [k,cx,cy,ox,oy] of [['n',.5,0,0,-1],['e',1,.5,1,0],['s',.5,1,0,1],['w',0,.5,-1,0]])h+=`<div class="dot" data-dot="${k}" style="left:${r.x+r.w*cx+ox*24}px;top:${r.y+r.h*cy+oy*24}px"></div>`}}
+ if(draft){const q=sr({x:draft.x,y:draft.y,w:0,h:0});h+=`<div class="pin" style="left:${q.x}px;top:${q.y}px"><span>${esc(initials(myName()))}</span><b></b></div>`}
  if(marq)h+=box(sr(marq),'mq');
  if(hoverT){const it=byId(hoverT);if(it)h+=box(sr(it),'hov')}
- ov.innerHTML=h;placeCtx(its);renderCursors()}
+ ov.innerHTML=h;placeCtx(its.filter(i=>i.type!=='comment'));renderThread();renderCursors()}
 function ctxHtml(its){const types=new Set(its.map(i=>i.type)),one=types.size===1?its[0].type:null,sep='<span class="sep"></span>';let h='',pal=null;
  if(one==='line'||one==='pen'||one==='text')pal=LINEC;else if(one==='frame')pal=[null,...PAL];else if(![...types].some(t=>['line','pen','text','frame','image','comment'].includes(t)))pal=PAL;
  if(pal){const cur=its[0].color;h+=pal.map(c=>`<button class="sw${c===cur?' on':''}" data-act="color" data-v="${c||''}" title="Colour" aria-label="Colour ${c||'default'}"><i style="background:${c||(one==='frame'?'var(--panel)':'var(--ink)')}"></i></button>`).join('')+sep}
@@ -434,7 +488,7 @@ function paintMM(){const W=mm.clientWidth,H=mm.clientHeight;if(!W)return;const d
  g.fillStyle=bs.backgroundColor;g.fillRect(0,0,W,H);
  const v=S.view,vw={x:-v.x/v.z,y:-v.y/v.z,w:innerWidth/v.z,h:innerHeight/v.z},cb=union(S.items),b=cb?union([cb,vw]):vw;
  const pad=Math.max(b.w,b.h)*.06,s=Math.min(W/(b.w+pad*2),H/(b.h+pad*2)),ox=(W-b.w*s)/2-b.x*s,oy=(H-b.h*s)/2-b.y*s;mmT={s,ox,oy};
- for(const i of S.items){if(i.type==='line')continue;g.fillStyle=i.type==='frame'?(i.color||pnl):i.type==='pen'||i.type==='text'?(i.color||ink):i.type==='image'?'#9aa9b0':i.color||'#ff2e7e';
+ for(const i of S.items){if(i.type==='line'||i.type==='comment')continue;g.fillStyle=i.type==='frame'?(i.color||pnl):i.type==='pen'||i.type==='text'?(i.color||ink):i.type==='image'?'#9aa9b0':i.color||'#ff2e7e';
   g.globalAlpha=i.type==='text'||i.type==='pen'?.5:1;g.fillRect(i.x*s+ox,i.y*s+oy,Math.max(1.5,i.w*s),Math.max(1.5,i.h*s))}
  g.globalAlpha=1;g.strokeStyle='#ff2e7e';g.lineWidth=1.5;g.strokeRect(vw.x*s+ox,vw.y*s+oy,vw.w*s,vw.h*s)}
 function drawMM(){if(!mmq)mmq=requestAnimationFrame(()=>{mmq=0;paintMM()})}
@@ -539,7 +593,7 @@ stage.addEventListener('mousedown',e=>{if(e.button===1)e.preventDefault()});
 stage.addEventListener('pointerdown',e=>{
  if(following)stopFollow();
  if(e.target.closest('.editing'))return;
- e.preventDefault();if(editing)finishEdit();
+ e.preventDefault();if(editing)finishEdit();if(draft){draft=null;thIn.value=''}
  $('#menu').classList.remove('open');
  pointers.set(e.pointerId,{x:e.clientX,y:e.clientY});
  try{stage.setPointerCapture(e.pointerId)}catch(err){}
@@ -559,6 +613,8 @@ stage.addEventListener('pointerdown',e=>{
   if(hit){const id=hit.dataset.id;if(e.shiftKey){sel.has(id)?sel.delete(id):sel.add(id)}else if(!sel.has(id))sel=new Set([id]);
    if(!sel.has(id)){render();return}drag={mode:'move',bf,p,o:moveSet(),moved:false};render();return}
   if(!e.shiftKey)sel.clear();drag={mode:'marq',a:p,base:new Set(sel)};marq={x:p.x,y:p.y,w:0,h:0};render();return}
+ if(tool==='comment'){const t=hit&&byId(hit.dataset.id);if(t&&t.type==='comment'){setTool('select');sel=new Set([t.id]);render();return}
+  sel.clear();draft={x:Math.round(p.x),y:Math.round(p.y)};render();setTimeout(()=>thIn.focus(),0);return}
  if(tool==='sticky'||tool==='text'){const it=mk[tool](p.x,p.y);S.items.push(it);startEdit(it.id);edBefore=bf;return}
  if(tool==='rect'||tool==='ellipse'||tool==='frame'){const it=tool==='frame'?mk.frame(p.x,p.y):mk.shape(p.x,p.y,tool);
   tool==='frame'?S.items.unshift(it):S.items.push(it);sel=new Set([it.id]);drag={mode:'create',bf,it,a:p};render();return}
@@ -641,14 +697,14 @@ addEventListener('keydown',e=>{
   else if(k==='='||k==='+'){e.preventDefault();zoomBy(1.25)}else if(k==='-'){e.preventDefault();zoomBy(.8)}
   return}
  if(e.key==='Delete'||e.key==='Backspace'){if(sel.size){e.preventDefault();del()}return}
- if(e.key==='Escape'){sel.clear();setTool('select');$('#menu').classList.remove('open');render();return}
+ if(e.key==='Escape'){draft=null;sel.clear();setTool('select');$('#menu').classList.remove('open');render();return}
  if(e.key==='Enter'&&sel.size===1){e.preventDefault();startEdit([...sel][0]);return}
  if(e.key.startsWith('Arrow')&&sel.size){e.preventDefault();const m=e.shiftKey?10:1,dx=({ArrowLeft:-1,ArrowRight:1}[e.key]||0)*m,dy=({ArrowUp:-1,ArrowDown:1}[e.key]||0)*m,bf=snap();shift(moveSet(),dx,dy);commit(bf);return}
  if(e.key==='!'||(e.shiftKey&&e.code==='Digit1')){fitView();return}
  if(e.key==='?'){$('#keys').showModal();return}
  if(k===']')return order(1);if(k==='[')return order(-1);
  if(k==='+'||k==='=')return zoomBy(1.25);if(k==='-')return zoomBy(.8);
- const t={v:'select',h:'hand',n:'sticky',t:'text',r:'rect',o:'ellipse',l:'line',p:'pen',f:'frame'}[k];if(k==='i'&&!e.altKey)return imgIn.click();if(t&&!e.altKey)setTool(t)});
+ const t={v:'select',h:'hand',n:'sticky',t:'text',r:'rect',o:'ellipse',l:'line',p:'pen',f:'frame',c:'comment'}[k];if(k==='i'&&!e.altKey)return imgIn.click();if(t&&!e.altKey)setTool(t)});
 addEventListener('keyup',e=>{if(e.key===' '){spaceDown=false;stage.classList.remove('pan')}});
 addEventListener('blur',()=>{spaceDown=false;stage.classList.remove('pan')});
 addEventListener('paste',e=>{if(e.target.closest&&e.target.closest('input,textarea,dialog,.editing'))return;
@@ -699,6 +755,63 @@ $('#jload').onclick=()=>loadJSON($('#json').value);
 $('#file').onchange=e=>{const f=e.target.files[0];if(!f)return;f.text().then(t=>{$('#json').value=t;loadJSON(t)});e.target.value=''};
 addEventListener('resize',()=>{renderOv();drawMM()});
 
+/* ---------- comments ---------- */
+let draft=null,showRes=false,thKey='';
+const thEl=$('#thread'),thIn=$('#thIn');
+const liveMsgs=it=>(it.msgs||[]).filter(m=>!m.del);
+const myName=()=>myP.n||(me&&me.email?me.email.split('@')[0]:'')||'You';
+const myEmail=()=>me&&typeof me.email==='string'?me.email:'';
+function esc(v){return String(v).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'})[c])}
+function ago(t){const s=(Date.now()-t)/1000;if(!(s>=0))return'';if(s<45)return'just now';if(s<3600)return Math.round(s/60)+'m ago';if(s<86400)return Math.round(s/3600)+'h ago';
+ if(s<604800)return Math.round(s/86400)+'d ago';return new Date(t).toLocaleDateString()}
+const mine=m=>m.n===myName()&&(!m.e||m.e===myEmail());
+function curThread(){if(draft)return null;if(sel.size!==1)return null;const it=byId([...sel][0]);return it&&it.type==='comment'?it:null}
+function renderThread(){const it=curThread();
+ if((!it&&!draft)||(drag&&drag.mode!=='pan')||pinch){thEl.style.display='none';thKey='';renderCList();return}
+ const key=draft?'draft':canon(it)+'|'+Math.floor(Date.now()/60000);
+ if(key!==thKey){thKey=key;
+  $('#thTitle').textContent=draft?'New comment':it.resolved?'Resolved':'Comment';
+  $('#thRes').style.display=draft?'none':'';$('#thDel').style.display=draft?'none':'';$('#thRes').textContent=it&&it.resolved?'Reopen':'Resolve';
+  $('#thList').innerHTML=draft?'':(it.msgs||[]).map(m=>`<div class="msg${m.del?' gone':''}"><div class="mh"><i>${esc(initials(m.n))}</i><b>${esc(m.n)}</b><span title="${esc(new Date(m.at).toLocaleString())}">${esc(ago(m.at))}</span>${!m.del&&mine(m)?`<button type="button" data-delmsg="${esc(m.id)}">Delete</button>`:''}</div><p>${m.del?'Message deleted':esc(m.text)}</p></div>`).join('');
+  thIn.placeholder=draft||!liveMsgs(it).length?'Add a comment':'Reply';const L=$('#thList');L.scrollTop=L.scrollHeight}
+ thEl.style.display='flex';const q=sr(draft?{x:draft.x,y:draft.y,w:0,h:0}:{x:it.x,y:it.y,w:0,h:0}),w=thEl.offsetWidth,hh=thEl.offsetHeight;
+ let x=q.x+44,y=q.y-40;if(x+w>innerWidth-8)x=q.x-w-16;
+ thEl.style.left=clamp(x,8,innerWidth-w-8)+'px';thEl.style.top=clamp(y,72,innerHeight-hh-8)+'px';renderCList()}
+function postMsg(){const text=thIn.value.trim().slice(0,1000);if(!text)return;
+ const m={id:uid(),n:myName(),at:Date.now(),text,...(myEmail()?{e:myEmail()}:{})},bf=snap();
+ if(draft){const it={id:uid(),type:'comment',x:draft.x,y:draft.y,w:1,h:1,color:null,z:maxZ()+1,text:'',resolved:false,msgs:[m]};
+  S.items.push(it);draft=null;sel=new Set([it.id]);setTool('select')}
+ else{const it=curThread();if(!it)return;it.msgs=[...(it.msgs||[]),m];it.resolved=false}
+ thIn.value='';thKey='';commit(bf);thIn.focus()}
+$('#thForm').onsubmit=e=>{e.preventDefault();postMsg()};
+thIn.addEventListener('keydown',e=>{e.stopPropagation();if(e.key==='Enter'&&!e.shiftKey){e.preventDefault();postMsg()}
+ else if(e.key==='Escape'){e.preventDefault();closeThread()}});
+thIn.addEventListener('input',()=>{thIn.style.height='auto';thIn.style.height=Math.min(140,thIn.scrollHeight+2)+'px'});
+function closeThread(){draft=null;thIn.value='';sel.clear();render();stage.focus&&stage.focus()}
+$('#thX').onclick=closeThread;
+$('#thRes').onclick=()=>{const it=curThread();if(!it)return;const bf=snap();it.resolved=!it.resolved;if(it.resolved)sel.clear();commit(bf);if(it.resolved)toast('Comment resolved. Find it under Comments \u2192 Show resolved.')};
+$('#thDel').onclick=()=>{const it=curThread();if(!it)return;const bf=snap();S.items=S.items.filter(i=>i!==it);sel.clear();commit(bf)};
+$('#thList').addEventListener('click',e=>{const b=e.target.closest('[data-delmsg]');const it=curThread();if(!b||!it)return;const bf=snap();
+ it.msgs=it.msgs.map(m=>m.id===b.dataset.delmsg?{id:m.id,n:m.n,at:m.at,text:'',del:true,...(m.e?{e:m.e}:{})}:m);
+ if(!liveMsgs(it).length){S.items=S.items.filter(i=>i!==it);sel.clear()}commit(bf)});
+for(const ev of ['pointerdown','wheel','dblclick'])thEl.addEventListener(ev,e=>e.stopPropagation());
+/* someone else commented: say so, once per new message */
+function noticeComment(it){const old=synced.get(it.id),prev=old?JSON.parse(old).msgs||[]:[],ids=new Set(prev.map(m=>m.id));
+ const fresh=liveMsgs(it).filter(m=>!ids.has(m.id)&&!mine(m));if(fresh.length){const m=fresh[fresh.length-1];toast(`${m.n} commented: \u201c${m.text.length>60?m.text.slice(0,60)+'\u2026':m.text}\u201d`)}}
+/* comments list */
+const clEl=$('#clist');
+function renderCList(){const all=S.items.filter(i=>i.type==='comment'&&liveMsgs(i).length),open=all.filter(i=>!i.resolved);
+ const c=$('#ccount'),n=open.length?String(open.length):'';if(c.textContent!==n)c.textContent=n;
+ if(clEl.style.display!=='flex')return;const list=(showRes?all:open).slice().sort((a,b)=>(a.resolved-b.resolved)||(liveMsgs(b).at(-1).at-liveMsgs(a).at(-1).at));
+ const h=list.length?list.map(i=>{const ms=liveMsgs(i),f=ms[0];return`<button type="button" data-cid="${esc(i.id)}"${i.resolved?' class="res"':''}><span>${esc(f.n)} · ${esc(ago(ms.at(-1).at))}${ms.length>1?' · '+(ms.length-1)+(ms.length>2?' replies':' reply'):''}${i.resolved?' · resolved':''}</span><p>${esc(f.text)}</p></button>`}).join('')
+  :`<div class="none">${all.length?'No open comments. Tick “Show resolved” to see the rest.':'No comments yet. Press C, then click anywhere on the board.'}</div>`;
+ const box=$('#clItems');if(box._h!==h){box._h=h;box.innerHTML=h}}
+$('#cbtn').onclick=()=>{const on=clEl.style.display==='flex';clEl.style.display=on?'none':'flex';$('#cbtn').classList.toggle('on',!on);renderCList()};
+$('#clRes').onchange=e=>{showRes=e.target.checked;render()};
+$('#clItems').addEventListener('click',e=>{const b=e.target.closest('[data-cid]'),it=b&&byId(b.dataset.cid);if(!it)return;
+ setTool('select');sel=new Set([it.id]);S.view.x=innerWidth/2-it.x*S.view.z;S.view.y=innerHeight/2-it.y*S.view.z;applyView();render()});
+for(const ev of ['pointerdown','wheel'])clEl.addEventListener(ev,e=>e.stopPropagation());
+
 /* ---------- multiplayer (Cloudflare Durable Object over WebSocket) ---------- */
 let ws=null,retry=0,loaded=false,me=null,following=null,lvT=0,lvQ=null,pT=0;
 let synced=new Map();            // id -> canonical JSON the server holds
@@ -741,7 +854,7 @@ function onMsg(m){
   if(first){hist=[];fut=[];if(!S.fitted){S.fitted=true;fitView()}render()}
   send({t:'p',p:myP});setNet('live');renderPeople();break}
  case'put':{const act=activeIds(),lv=live.get(m.id);
-  for(const it of clean(m.items)||[]){synced.set(it.id,canon(it));if(lv)lv.delete(it.id);if(!act.has(it.id))upsert(it)}
+  for(const it of clean(m.items)||[]){if(it.type==='comment'&&m.id!=='server')noticeComment(it);synced.set(it.id,canon(it));if(lv)lv.delete(it.id);if(!act.has(it.id))upsert(it)}
   sortZ();render();drawMM();break}
  case'del':{for(const id of m.ids||[]){synced.delete(id);if(editing===id)editing=null;sel.delete(id);S.items=S.items.filter(i=>i.id!==id)}render();break}
  case'mv':{const act=activeIds();let lv=live.get(m.id);if(!lv)live.set(m.id,lv=new Set());
@@ -791,7 +904,7 @@ function renderCursors(){if(!mp)return;const layer=$('#cur'),seen=new Set(),now=
   el.style.transform=`translate(${c[0]*S.view.z+S.view.x-2}px,${c[1]*S.view.z+S.view.y-2}px)`;el.classList.toggle('idle',now-p.t>30000)}
  for(const [id,el] of curEls)if(!seen.has(id)){el.remove();curEls.delete(id)}
  layer.querySelectorAll('.rs').forEach(e=>e.remove());
- for(const p of peers.values()){const pp=p.p||{},its=[...(Array.isArray(pp.s)?pp.s:[]),...(pp.e?[pp.e]:[])].filter(x=>typeof x==='string').slice(0,20).map(byId).filter(i=>i&&i.type!=='line');
+ for(const p of peers.values()){const pp=p.p||{},its=[...(Array.isArray(pp.s)?pp.s:[]),...(pp.e?[pp.e]:[])].filter(x=>typeof x==='string').slice(0,20).map(byId).filter(i=>i&&i.type!=='line'&&i.type!=='comment');
   if(!its.length)continue;const r=sr(union(its)),d=document.createElement('div'),col=safeC(p.color);d.className='rs';
   Object.assign(d.style,{left:r.x-4+'px',top:r.y-4+'px',width:r.w+8+'px',height:r.h+8+'px',borderColor:col});
   const s=document.createElement('span');s.style.background=col;s.textContent=nameOf(p)+(pp.e?' is typing':'');d.appendChild(s);layer.appendChild(d)}}
