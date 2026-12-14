@@ -135,12 +135,13 @@ label.btn input{position:absolute;opacity:0;width:1px;height:1px}
 <div id="empty"><div><b id="eh">Blank board</b><span id="et">Press N for a sticky note, R for a shape or T for text, or pick a tool on the left. Space-drag pans, Ctrl-scroll zooms.</span><br><button class="btn" id="esample">Start from the sample board</button></div></div>
 
 <div class="pn" id="top">
-  <svg width="28" height="28" viewBox="0 0 28 28" aria-hidden="true"><rect width="28" height="28" rx="7" fill="#ff2e7e"/><path d="M9 8.5h10M9 14h7M9 19.5h10" stroke="#fff" stroke-width="2.6" stroke-linecap="round"/></svg>
+  <a id="home" aria-label="All boards" title="All boards" style="display:flex"><svg width="28" height="28" viewBox="0 0 28 28" aria-hidden="true"><rect width="28" height="28" rx="7" fill="#ff2e7e"/><path d="M9 8.5h10M9 14h7M9 19.5h10" stroke="#fff" stroke-width="2.6" stroke-linecap="round"/></svg></a>
   <input id="title" aria-label="Board name" value="Untitled board" spellcheck="false">
   <span id="net" role="status"><i></i><span>Saved in this browser</span></span>
   <button class="ib" id="mbtn" title="Board menu" aria-label="Board menu"><svg class="ic" viewBox="0 0 24 24"><path d="M4 7h16M4 12h16M4 17h16"/></svg></button>
 </div>
 <div class="pn" id="menu" role="menu">
+  <button data-m="home" class="mp">All boards</button>
   <button data-m="link" class="mp">Copy invite link</button>
   <button data-m="new" class="mp">New board</button>
   <button data-m="name" class="mp">Change your name</button>
@@ -600,11 +601,12 @@ $('#menu').addEventListener('click',e=>{const b=e.target.closest('[data-m]');if(
  if(m==='clear')$('#cfm').showModal();
  if(m==='sample')loadSample();
  if(m==='link')copyLink();
- if(m==='new')location.href='/';
+ if(m==='home')location.href='/';
+ if(m==='new')fetch('/api/boards',{method:'POST',headers:{'content-type':'application/json'},body:'{}'}).then(r=>r.ok?r.json():Promise.reject(r.status)).then(d=>{location.href='/b/'+encodeURIComponent(d.id)},()=>toast('Could not create a board. Try again.'));
  if(m==='name')askName(true)});
 function loadSample(){const d=sample();
  if(S.items.length){const b=union(S.items),dx=b.x+b.w+240;d.items.forEach(i=>{if(i.type==='line'){if(!i.a.id)i.a.x+=dx;if(!i.b.id)i.b.x+=dx}else i.x+=dx-24});pasteItems(JSON.stringify(d.items));fitView();return}
- const bf=snap();S.items=d.items;if(!mp){S.title=d.title;titleIn.value=S.title}else setTitle(d.title);S.sample=!mp;sel.clear();commit(bf);fitView()}
+ const bf=snap();S.items=d.items;if(!mp){S.title=d.title;titleIn.value=S.title}S.sample=!mp;sel.clear();commit(bf);fitView()}
 $('#esample').onclick=loadSample;
 function copyLink(){const u=location.href;try{navigator.clipboard.writeText(u).then(()=>toast('Invite link copied. Anyone with it can edit.'),()=>toast(u))}catch(e){toast(u)}}
 $('#cno').onclick=()=>$('#cfm').close();
@@ -672,12 +674,17 @@ function onMsg(m){
  case'leave':{peers.delete(m.id);restoreLive(m.id);if(following===m.id)stopFollow();render();renderPeople();setNet('live');break}
  case'p':{const p=peers.get(m.id);if(!p)break;const old=nameOf(p);p.p=m.p&&typeof m.p==='object'?m.p:{};p.t=Date.now();
   if(following===m.id)followTo(p);renderCursors();if(nameOf(p)!==old){renderPeople();setNet('live')}break}
- case'err':toast(String(m.msg||'Something went wrong').slice(0,160));break}}
+ case'err':toast(String(m.msg||'Something went wrong').slice(0,160));break;
+ case'restoring':{const t=new Date(+m.at);toast('Board restored to '+(isFinite(t)?t.toLocaleString():'an earlier time')+(m.by?' by '+String(m.by).split('@')[0]:'')+'. Reloading it…');restoring=true;break}}}
 function connect(){if(ws)return;setNet(loaded?'off':'connecting');
  let s;try{s=new WebSocket((location.protocol==='https:'?'wss://':'ws://')+location.host+'/api/board/'+BOARD+'/ws')}catch(e){return later()}
  ws=s;s.onopen=()=>{retry=0};
  s.onmessage=e=>{let m;try{m=JSON.parse(e.data)}catch(err){return}if(m&&typeof m==='object')onMsg(m)};
- s.onclose=()=>{if(ws!==s)return;ws=null;for(const id of [...live.keys()])restoreLive(id);peers.clear();renderPeople();setNet('off');render();later()}}
+ s.onclose=e=>{if(ws!==s)return;ws=null;for(const id of [...live.keys()])restoreLive(id);peers.clear();renderPeople();setNet('off');render();
+  if(e.code===1012||restoring){restoring=false;afterRestore();setTimeout(connect,600)}else later()}}
+let restoring=false;
+/* after a restore the server state replaces everything, including what was unsynced or in local undo */
+function afterRestore(){pend.clear();synced=new Map();hist=[];fut=[];if(editing){editing=null}sel.clear();S.items=[];loaded=false;render()}
 function later(){setTimeout(connect,Math.min(15000,700*2**retry++)+Math.random()*500)}
 setInterval(()=>send({t:'ping'}),25000);
 addEventListener('online',()=>{if(!ws){retry=0;connect()}});
@@ -702,7 +709,8 @@ function renderPeople(){const box=$('#people');box.textContent='';if(!mp||!me)re
  for(const p of list){const nm=p.me?(myP.n||'You'):nameOf(p),key=p.me?'me':nm+'|'+p.color;if(seen.has(key))continue;seen.add(key);
   const b=document.createElement('button');b.className='av'+(p.me?' me':'')+(following===p.id?' on':'');b.style.background=safeC(p.color);b.style.color=safeC(p.color);
   const t=document.createElement('span');t.style.color='#fff';t.textContent=initials(nm);b.appendChild(t);
-  b.title=p.me?nm+' (you)':'Follow '+nm;b.setAttribute('aria-label',b.title);if(!p.me)b.onclick=()=>startFollow(p.id);box.appendChild(b)}}
+  const em=typeof p.email==='string'?p.email.slice(0,80):(p.me&&me&&typeof me.email==='string'?me.email.slice(0,80):'');
+  b.title=(p.me?nm+' (you)':'Follow '+nm)+(em?' · '+em:'');b.setAttribute('aria-label',b.title);if(!p.me)b.onclick=()=>startFollow(p.id);box.appendChild(b)}}
 function followTo(p){const v=p.p&&p.p.v;if(!Array.isArray(v)||v.length<3||!v.every(Number.isFinite))return;const z=clamp(v[2],ZMIN,ZMAX);
  S.view={x:innerWidth/2-v[0]*z,y:innerHeight/2-v[1]*z,z};applyView()}
 function startFollow(id){const p=peers.get(id);if(!p)return;following=id;$('#fwho').textContent='Following '+nameOf(p);const f=$('#follow');f.style.display='flex';f.style.borderColor=safeC(p.color);
@@ -713,12 +721,17 @@ stage.addEventListener('pointermove',e=>{if(mp)pres({c:[Math.round((e.clientX-S.
 stage.addEventListener('pointerleave',()=>{if(mp)pres({c:null})});
 function askName(force){let n='';try{n=localStorage.getItem('expanse-name')||''}catch(e){}
  if(n&&!force){myP.n=n;connect();return}
+ if(!force&&!askName.tried){askName.tried=true;   // signed in through Cloudflare Access: use the email's name
+  fetch('/api/me').then(r=>r.ok?r.json():{}).then(d=>{const em=d&&typeof d.email==='string'?d.email:'';
+   if(em){const v=em.split('@')[0].split(/[._-]+/).filter(Boolean).map(w=>w[0].toUpperCase()+w.slice(1)).join(' ').slice(0,32)||em.slice(0,32);
+    try{localStorage.setItem('expanse-name',v)}catch(e){}myP.n=v;connect()}else askName(false)},()=>askName(false));return}
  const d=$('#who'),i=$('#nm');i.value=n||'';d.showModal();i.focus();
  d.onclose=()=>{const v=i.value.trim().slice(0,32)||n||'Guest '+(100+Math.floor(Math.random()*900));try{localStorage.setItem('expanse-name',v)}catch(e){}pres({n:v});renderPeople();connect()}}
 $('#whof').onsubmit=e=>{e.preventDefault();$('#who').close()};
 
 /* ---------- boot ---------- */
 function start(d){
+ if(mp)$('#home').href='/';
  if(mp){S={title:'Untitled board',items:[],view:{x:innerWidth/2,y:innerHeight/2,z:1},sample:false,fitted:false};
   try{const v=JSON.parse(localStorage.getItem(LS+':'+BOARD)||'null');if(v&&v.view){S.view=board({items:[],view:v.view}).view;S.fitted=true}}catch(e){}
   document.querySelectorAll('.mp').forEach(b=>b.style.display='flex');setNet('connecting');askName(false)}

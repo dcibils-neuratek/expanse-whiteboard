@@ -7,8 +7,17 @@
   "compatibility_date": "2026-11-01",
   "rules": [{ "type": "Text", "globs": ["**/*.html"], "fallthrough": false }],
   "durable_objects": {
-    "bindings": [{ "name": "BOARD", "class_name": "Board" }]
+    "bindings": [
+      { "name": "BOARD", "class_name": "Board" },
+      { "name": "DIRECTORY", "class_name": "Directory" }
+    ]
   },
-  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["Board"] }],
+  "migrations": [
+    { "tag": "v1", "new_sqlite_classes": ["Board"] },
+    { "tag": "v2", "new_sqlite_classes": ["Directory"] }
+  ],
+  // Fill both in once Cloudflare Access protects the app (see README), so the
+  // Worker also checks the Access token itself. Empty = open to anyone with a link.
+  "vars": { "ACCESS_TEAM_DOMAIN": "", "ACCESS_AUD": "" },
   "observability": { "enabled": true }
 }

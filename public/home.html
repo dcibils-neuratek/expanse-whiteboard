@@ -1,0 +1,153 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Team boards – Expanse</title>
+<meta name="claude:search" content="The home page of a team whiteboard app: a grid of boards with live previews, who last edited each one and who is on it now. Create, rename, search, trash and restore boards.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=Space+Grotesk:wght@500;600&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:light dark;
+--bg:light-dark(#dff1f7,#06222e);--dot:light-dark(#06222e24,#dff1f722);--ink:light-dark(#06222e,#e4f3f8);
+--panel:light-dark(#ffffff,#0d3546);--soft:light-dark(#e9f5f9,#174459);--line:light-dark(#06222e1f,#dff1f72e);
+--mute:light-dark(#06222eb3,#e4f3f8b3);--acc:#ff2e7e;--sh:0 1px 2px light-dark(#06222e1a,#0006),0 8px 28px light-dark(#06222e1f,#0008)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html,body{margin:0}
+body{background:var(--bg);color:var(--ink);font:16px/1.5 Inter,system-ui,sans-serif;min-height:100vh}
+a{color:inherit}
+button,input{font:inherit;color:inherit}
+button:focus-visible,input:focus-visible,a:focus-visible{outline:2px solid var(--acc);outline-offset:2px}
+header{background:var(--panel);box-shadow:0 1px 0 var(--line);position:sticky;top:0;z-index:3}
+.bar{max-width:1240px;margin:0 auto;padding:10px max(16px,4vw);display:flex;align-items:center;gap:12px}
+.brand{display:flex;align-items:center;gap:10px;font:600 20px 'Space Grotesk',Inter,sans-serif;text-decoration:none;margin-right:auto}
+#me{font-size:14px;color:var(--mute);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:40vw}
+.btn{height:44px;padding:0 16px;border-radius:10px;border:1px solid var(--line);background:var(--panel);cursor:pointer;font-weight:500;white-space:nowrap}
+.btn:hover{background:var(--soft)}
+.btn.pri{background:var(--acc);border-color:var(--acc);color:#fff;font-weight:600}
+.btn.pri:hover{filter:brightness(1.06)}
+main{max-width:1240px;margin:0 auto;padding:clamp(24px,4vw,48px) max(16px,4vw) 64px}
+.head{display:flex;flex-wrap:wrap;align-items:end;gap:16px 24px;margin-bottom:24px}
+h1{font:600 clamp(32px,5vw,48px)/1.05 'Space Grotesk',Inter,sans-serif;margin:0}
+.head p{margin:6px 0 0;color:var(--mute)}
+#q{margin-left:auto;height:44px;width:min(320px,100%);border:1px solid var(--line);border-radius:10px;background:var(--panel);padding:0 14px;font-size:16px}
+#grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(270px,100%),1fr));gap:20px}
+.card{position:relative;background:var(--panel);border-radius:14px;box-shadow:var(--sh);overflow:hidden;display:flex;flex-direction:column}
+.card:hover{transform:translateY(-2px)}
+.thumb{aspect-ratio:16/10;background-color:var(--bg);background-image:radial-gradient(circle,var(--dot) 1px,transparent 1.4px);background-size:14px 14px;display:block}
+.thumb svg{width:100%;height:100%;display:block}
+.body{padding:12px 14px 14px;display:flex;gap:8px;align-items:start}
+.txt{flex:1}
+.card h2{font:600 17px/1.3 'Space Grotesk',Inter,sans-serif;margin:0 0 4px;overflow-wrap:anywhere}
+.card h2 a{text-decoration:none}
+.card h2 a::after{content:"";position:absolute;inset:0}
+.meta{font-size:13px;color:var(--mute)}
+.live{position:absolute;top:10px;left:10px;background:var(--panel);border-radius:20px;padding:2px 10px 2px 8px;font-size:13px;font-weight:600;display:flex;align-items:center;gap:6px;box-shadow:var(--sh)}
+.live i{width:8px;height:8px;border-radius:50%;background:#00a37a}
+.more{position:relative;z-index:1;width:40px;height:40px;border:0;background:none;border-radius:8px;cursor:pointer;display:grid;place-items:center;flex:none}
+.more:hover{background:var(--soft)}
+.ic{width:20px;height:20px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+.menu{position:absolute;right:10px;bottom:56px;z-index:2;background:var(--panel);border-radius:10px;box-shadow:var(--sh);padding:6px;display:flex;flex-direction:column;min-width:160px}
+.menu button{height:42px;border:0;background:none;text-align:left;padding:0 12px;border-radius:7px;cursor:pointer}
+.menu button:hover{background:var(--soft)}
+.new{border:2px dashed var(--line);background:none;border-radius:14px;min-height:220px;display:grid;place-items:center;cursor:pointer;font:600 17px 'Space Grotesk',Inter,sans-serif;color:var(--ink)}
+.new:hover{border-color:var(--acc);color:var(--acc)}
+.empty{grid-column:1/-1;background:var(--panel);border-radius:14px;padding:48px 24px;text-align:center;box-shadow:var(--sh)}
+.empty b{display:block;font:600 28px/1.1 'Space Grotesk',Inter,sans-serif;margin-bottom:8px}
+.empty p{color:var(--mute);margin:0 auto 18px;max-width:460px}
+details{margin-top:40px}
+summary{cursor:pointer;font-weight:600;padding:8px 0}
+.trash{display:flex;flex-direction:column;gap:8px;margin-top:8px}
+.row{display:flex;align-items:center;gap:12px;background:var(--panel);border-radius:10px;padding:8px 8px 8px 14px;flex-wrap:wrap}
+.row span{flex:1}
+.note{color:var(--mute);font-size:14px;margin-top:6px}
+dialog{border:0;border-radius:14px;background:var(--panel);color:var(--ink);box-shadow:var(--sh);padding:22px;width:min(460px,calc(100vw - 32px))}
+dialog::backdrop{background:#06222e66}
+dialog h3{font:600 24px/1.1 'Space Grotesk',Inter,sans-serif;margin:0 0 12px}
+dialog input{width:100%;height:48px;border:1px solid var(--line);border-radius:9px;padding:0 12px;background:var(--bg);font-size:16px}
+.acts{display:flex;justify-content:flex-end;gap:8px;margin-top:16px}
+#err{display:none;background:#e5484d;color:#fff;border-radius:10px;padding:10px 14px;margin-bottom:16px}
+@media (prefers-reduced-motion:no-preference){.card{transition:transform .15s}}
+</style>
+</head>
+<body>
+<header><div class="bar">
+  <a class="brand" href="/"><svg width="30" height="30" viewBox="0 0 28 28" aria-hidden="true"><rect width="28" height="28" rx="7" fill="#ff2e7e"/><path d="M9 8.5h10M9 14h7M9 19.5h10" stroke="#fff" stroke-width="2.6" stroke-linecap="round"/></svg>Expanse</a>
+  <span id="me"></span>
+  <button class="btn pri" id="newTop">New board</button>
+</div></header>
+<main>
+  <div id="err" role="alert"></div>
+  <div class="head">
+    <div><h1>Team boards</h1><p id="sub">Loading boards…</p></div>
+    <input id="q" type="search" placeholder="Search boards" aria-label="Search boards" autocomplete="off">
+  </div>
+  <div id="grid" aria-live="polite"></div>
+  <details id="trashBox" hidden><summary id="trashSum">Recently deleted</summary>
+    <div class="trash" id="trash"></div>
+    <p class="note">Deleted boards keep their content and can be restored at any time.</p>
+  </details>
+</main>
+
+<dialog id="dNew"><form id="fNew"><h3>New board</h3>
+  <input id="nTitle" maxlength="120" placeholder="Board name, e.g. Q1 planning" aria-label="Board name" autocomplete="off">
+  <div class="acts"><button class="btn" type="button" data-close>Cancel</button><button class="btn pri">Create board</button></div></form></dialog>
+<dialog id="dRen"><form id="fRen"><h3>Rename board</h3>
+  <input id="rTitle" maxlength="120" aria-label="Board name" autocomplete="off">
+  <div class="acts"><button class="btn" type="button" data-close>Cancel</button><button class="btn pri">Save</button></div></form></dialog>
+<dialog id="dDel"><h3>Delete this board?</h3><p id="delTxt"></p>
+  <div class="acts"><button class="btn" type="button" data-close>Cancel</button><button class="btn pri" id="delOk">Delete board</button></div></dialog>
+
+<script>
+{
+const $=s=>document.querySelector(s);
+const HEX=/^#[0-9a-f]{3,8}$/i;
+const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+let boards=[],me=null,menuFor=null,target=null;
+const who=e=>!e?'someone':e===me?'you':String(e).split('@')[0];
+function ago(t){if(!t)return'';const s=(Date.now()-t)/1000;if(s<60)return'just now';const m=s/60;if(m<60)return Math.round(m)+' min ago';const h=m/60;if(h<24)return Math.round(h)+' h ago';const d=h/24;if(d<7)return Math.round(d)+(Math.round(d)===1?' day ago':' days ago');return new Date(t).toLocaleDateString(undefined,{day:'numeric',month:'short',year:new Date(t).getFullYear()===new Date().getFullYear()?undefined:'numeric'})}
+function thumb(p){if(!p||!Array.isArray(p.r)||!p.r.length)return'';const W=Math.max(1,+p.w||1000),H=Math.max(1,+p.h||1000),pad=Math.max(W,H)*.06;
+ const fill=(k,c)=>k===0?'var(--panel)':k===3?'var(--ink)':k===4?'#9aa9b0':HEX.test(c)?c:k===1?'#ffe45c':'#ffffff';
+ return`<svg viewBox="${-pad} ${-pad} ${W+pad*2} ${H+pad*2}" preserveAspectRatio="xMidYMid meet" aria-hidden="true">${p.r.map(r=>{if(!Array.isArray(r))return'';const[x,y,w,h,k,c]=r.map((v,i)=>i<5?+v||0:v);
+  if(k===5)return`<rect x="${x}" y="${y}" width="${w}" height="${h}" rx="${Math.min(w,h)/2}" fill="none" stroke="${HEX.test(c)?c:'var(--ink)'}" stroke-width="4" opacity=".7"/>`;
+  return`<rect x="${x}" y="${y}" width="${w}" height="${k===3?Math.min(h,Math.max(6,h*.5)):h}" rx="${k===0?6:k===2?4:1}" fill="${fill(k,c)}"${k===0?` stroke="var(--line)" stroke-width="3"`:k===2?` stroke="#06222e" stroke-width="2"`:''}${k===3?' opacity=".35"':''}/>`}).join('')}</svg>`}
+function render(){const q=$('#q').value.trim().toLowerCase(),live=boards.filter(b=>!b.deletedAt),shown=live.filter(b=>!q||String(b.title||'').toLowerCase().includes(q));
+ $('#sub').textContent=live.length?`${live.length} board${live.length===1?'':'s'} · ${live.reduce((n,b)=>n+(b.here||0),0)} people on them now`:'No boards yet';
+ const g=$('#grid');
+ if(!live.length){g.innerHTML=`<div class="empty"><b>Start your first board</b><p>Boards you and your team create show up here, newest first, with a live preview.</p><button class="btn pri" data-new>New board</button></div>`}
+ else g.innerHTML=(q?'':`<button class="new" data-new>+ New board</button>`)+(shown.length?shown.map(b=>`<article class="card">
+  <a class="thumb" href="/b/${esc(b.id)}" tabindex="-1" aria-hidden="true">${thumb(b.preview)}</a>
+  ${b.here?`<span class="live"><i></i>${b.here} here</span>`:''}
+  <div class="body"><div class="txt"><h2><a href="/b/${esc(b.id)}">${esc(b.title||'Untitled board')}</a></h2>
+   <div class="meta">Edited ${esc(ago(b.updatedAt))}${b.updatedBy?' by '+esc(who(b.updatedBy)):''} · ${b.items||0} item${b.items===1?'':'s'}</div></div>
+   <button class="more" data-menu="${esc(b.id)}" aria-label="Board options"><svg class="ic" viewBox="0 0 24 24"><path d="M5 12h.01M12 12h.01M19 12h.01"/></svg></button></div>
+  ${menuFor===b.id?`<div class="menu"><button data-ren="${esc(b.id)}">Rename</button><button data-copy="${esc(b.id)}">Copy link</button><button data-del="${esc(b.id)}">Delete</button></div>`:''}
+ </article>`).join(''):`<div class="empty"><b>No match</b><p>No board name contains “${esc(q)}”.</p></div>`);
+ const gone=boards.filter(b=>b.deletedAt);$('#trashBox').hidden=!gone.length;$('#trashSum').textContent=`Recently deleted (${gone.length})`;
+ $('#trash').innerHTML=gone.map(b=>`<div class="row"><span><b>${esc(b.title||'Untitled board')}</b> <span class="meta">deleted ${esc(ago(b.deletedAt))}${b.deletedBy?' by '+esc(who(b.deletedBy)):''}</span></span><button class="btn" data-restore="${esc(b.id)}">Restore</button></div>`).join('')}
+function fail(m){const e=$('#err');e.textContent=m;e.style.display='block'}
+async function api(path,opt={}){const r=await fetch(path,{...opt,headers:{'content-type':'application/json',...(opt.headers||{})}});
+ const d=await r.json().catch(()=>({}));if(!r.ok)throw new Error(d.error||`Request failed (${r.status})`);return d}
+async function load(){try{const d=await api('/api/boards');boards=Array.isArray(d.boards)?d.boards:[];me=d.me||null;$('#me').textContent=me||'';$('#err').style.display='none';render()}
+ catch(e){fail('Could not load boards: '+e.message)}}
+document.addEventListener('click',async e=>{const t=e.target.closest('button');
+ if(!t){if(menuFor){menuFor=null;render()}return}
+ if(t.dataset.close!==undefined)return t.closest('dialog').close();
+ if(t.dataset.new!==undefined||t.id==='newTop'){$('#nTitle').value='';$('#dNew').showModal();$('#nTitle').focus();return}
+ if(t.dataset.menu){menuFor=menuFor===t.dataset.menu?null:t.dataset.menu;render();return}
+ if(t.dataset.ren){target=t.dataset.ren;menuFor=null;render();$('#rTitle').value=(boards.find(b=>b.id===target)||{}).title||'';$('#dRen').showModal();$('#rTitle').select();return}
+ if(t.dataset.copy){const u=location.origin+'/b/'+t.dataset.copy;menuFor=null;render();try{await navigator.clipboard.writeText(u)}catch(err){prompt('Board link',u)}return}
+ if(t.dataset.del){target=t.dataset.del;menuFor=null;render();$('#delTxt').textContent=`“${(boards.find(b=>b.id===target)||{}).title||'Untitled board'}” moves to Recently deleted for everyone. You can restore it from there.`;$('#dDel').showModal();return}
+ if(t.id==='delOk'){$('#dDel').close();try{await api('/api/boards/'+target,{method:'DELETE'});await load()}catch(err){fail(err.message)}return}
+ if(t.dataset.restore){try{await api('/api/boards/'+t.dataset.restore+'/restore',{method:'POST'});await load()}catch(err){fail(err.message)}}});
+$('#fNew').onsubmit=async e=>{e.preventDefault();const b=e.submitter;b.disabled=true;try{const d=await api('/api/boards',{method:'POST',body:JSON.stringify({title:$('#nTitle').value})});location.href='/b/'+encodeURIComponent(d.id)}catch(err){b.disabled=false;$('#dNew').close();fail(err.message)}};
+$('#fRen').onsubmit=async e=>{e.preventDefault();const v=$('#rTitle').value.trim();if(!v)return;$('#dRen').close();try{await api('/api/boards/'+target,{method:'PATCH',body:JSON.stringify({title:v})});const b=boards.find(x=>x.id===target);if(b)b.title=v;render();setTimeout(load,2500)}catch(err){fail(err.message)}};
+$('#q').addEventListener('input',render);
+addEventListener('keydown',e=>{if(e.key==='Escape'&&menuFor){menuFor=null;render()}});
+load();setInterval(()=>{if(!document.hidden&&!menuFor&&!document.querySelector('dialog[open]'))load()},20000);
+document.addEventListener('visibilitychange',()=>{if(!document.hidden)load()});
+}
+</script>
+</body>
+</html>
