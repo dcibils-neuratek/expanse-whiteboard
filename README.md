@@ -6,6 +6,7 @@ A team whiteboard in the browser, with live cursors and real-time sync. It inclu
 - **Layout:** snapping guides, align and distribute, group, lock, and multi-item resize.
 - **Getting started:** templates.
 - **Output:** PNG and SVG export.
+- **Facilitation:** voting sessions (on the selection or the whole board, hidden until the facilitator ends the vote, with a ranked list and "select top 3") and a shared timer with pause, +1 min and a chime.
 - **Safety:** a board home page with trash, and restore to any minute in the last 30 days.
 
 - `public/index.html` is the whole board client (no build step). Opened as a plain file it runs single-player and saves to localStorage.

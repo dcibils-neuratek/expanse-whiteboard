@@ -58,6 +58,21 @@ function mergeComment(old, inc) {
   return { ...inc, msgs };
 }
 
+/* ---------------- facilitation: votes and timer ---------------- */
+const VOTABLE = new Set(["sticky", "shape", "text", "image"]);
+const bound = (v, a, b) => Math.max(a, Math.min(b, v));
+// what everyone may see of a vote; ballots stay private until the vote ends
+function votePublic(v, ballots) {
+  if (!v) return null;
+  const lists = Object.values(ballots || {});
+  return {
+    id: v.id, by: v.by, scope: v.scope, per: v.per, multi: v.multi, open: v.open,
+    startedAt: v.startedAt, endedAt: v.endedAt || null, endedBy: v.endedBy || null,
+    voters: lists.filter((l) => l.length).length, cast: lists.reduce((n, l) => n + l.length, 0),
+    results: v.open ? null : v.results,
+  };
+}
+
 function validItem(i) {
   return (
     i && typeof i === "object" && !Array.isArray(i) &&
@@ -124,6 +139,8 @@ function preview(items) {
   };
 }
 
+const pub = ({ vk, ...rest }) => rest; // the voter key is never sent to anyone else
+
 export class Board extends DurableObject {
   constructor(ctx, env) {
     super(ctx, env);
@@ -159,7 +176,7 @@ export class Board extends DurableObject {
     for (const ws of this.ctx.getWebSockets()) {
       if (ws === except || ws.readyState !== 1) continue;
       const a = ws.deserializeAttachment();
-      if (a) out.push(a);
+      if (a) out.push(pub(a));
     }
     return out;
   }
@@ -196,13 +213,20 @@ export class Board extends DurableObject {
     const others = this.peers();
     const used = new Set(others.map((p) => p.color));
     const color = COLORS.find((c) => !used.has(c)) ?? COLORS[others.length % COLORS.length];
-    const me = { id: randomId(), color, email, p: {} };
+    // One vote budget per person: their Access email, or else a key their browser keeps.
+    const vk = email || (new URL(request.url).searchParams.get("vk") || "").replace(/[^\w-]/g, "").slice(0, 40) || randomId();
+    const me = { id: randomId(), color, email, p: {}, vk };
 
     const [client, server] = Object.values(new WebSocketPair());
     this.ctx.acceptWebSocket(server);
     server.serializeAttachment(me);
-    server.send(json({ t: "init", you: me, title: this.title, items: [...this.items.values()], peers: others }));
-    this.broadcast({ t: "join", peer: me }, server);
+    const { vote, ballots } = await this.voteState();
+    server.send(json({
+      t: "init", you: pub(me), title: this.title, items: [...this.items.values()], peers: others,
+      vote: votePublic(vote, ballots), mine: vote ? ballots[vk] || [] : [],
+      timer: (await this.ctx.storage.get("timer")) || null, now: Date.now(),
+    }));
+    this.broadcast({ t: "join", peer: pub(me) }, server);
     await this.touch();
     return new Response(null, { status: 101, webSocket: client });
   }
@@ -271,10 +295,104 @@ export class Board extends DurableObject {
         await this.setTitle(m.title, me.email || (me.p && me.p.n), ws);
         return;
       }
+      case "vote":
+        await this.onVote(me, m);
+        return;
+      case "timer":
+        await this.onTimer(me, m);
+        return;
       case "ping":
         ws.send(json({ t: "pong" }));
         return;
     }
+  }
+
+  async voteState() {
+    const got = await this.ctx.storage.get(["vote", "ballots"]);
+    return { vote: got.get("vote") || null, ballots: got.get("ballots") || {} };
+  }
+
+  // each person gets the public tally plus their own ballot
+  sendVote(vote, ballots) {
+    const shared = votePublic(vote, ballots);
+    for (const ws of this.open()) {
+      const a = ws.deserializeAttachment();
+      try { ws.send(json({ t: "vote", vote: shared, mine: vote && a ? ballots[a.vk] || [] : [] })); } catch {}
+    }
+  }
+
+  async onVote(me, m) {
+    await this.load();
+    const by = me.email || (me.p && typeof me.p.n === "string" && me.p.n.slice(0, 40)) || "Someone";
+    let { vote, ballots } = await this.voteState();
+    switch (m.op) {
+      case "start": {
+        const scope = Array.isArray(m.scope)
+          ? [...new Set(m.scope)].filter((x) => typeof x === "string" && ID.test(x) && VOTABLE.has((this.items.get(x) || {}).type)).slice(0, 2000)
+          : null;
+        if (scope && !scope.length) return;
+        vote = { id: randomId(), by, scope, per: bound(Math.round(+m.per) || 5, 1, 20), multi: !!m.multi, open: true, startedAt: Date.now(), results: null };
+        ballots = {};
+        break;
+      }
+      case "cast":
+      case "uncast": {
+        if (!vote || !vote.open || typeof m.item !== "string") return;
+        const it = this.items.get(m.item);
+        if (!it || !VOTABLE.has(it.type) || (vote.scope && !vote.scope.includes(m.item))) return;
+        const mine = ballots[me.vk] || [];
+        if (m.op === "cast") {
+          if (mine.length >= vote.per || (!vote.multi && mine.includes(m.item))) return this.sendVote(vote, ballots);
+          mine.push(m.item);
+        } else {
+          const k = mine.lastIndexOf(m.item);
+          if (k < 0) return;
+          mine.splice(k, 1);
+        }
+        ballots[me.vk] = mine;
+        break;
+      }
+      case "end": {
+        if (!vote || !vote.open) return;
+        const results = {};
+        for (const list of Object.values(ballots)) for (const id of list) results[id] = (results[id] || 0) + 1;
+        Object.assign(vote, { open: false, results, endedAt: Date.now(), endedBy: by });
+        break;
+      }
+      case "close": {
+        if (!vote) return;
+        if (!vote.open) await this.ctx.storage.put("lastVote", votePublic(vote, ballots)); // kept for later, e.g. a decision write-up
+        await this.ctx.storage.delete(["vote", "ballots"]);
+        this.sendVote(null, {});
+        return;
+      }
+      default:
+        return;
+    }
+    await this.ctx.storage.put({ vote, ballots });
+    this.sendVote(vote, ballots);
+  }
+
+  async onTimer(me, m) {
+    const now = Date.now(), by = me.email || (me.p && typeof me.p.n === "string" && me.p.n.slice(0, 40)) || "Someone";
+    let t = (await this.ctx.storage.get("timer")) || null;
+    switch (m.op) {
+      case "start": { const ms = bound(Math.round(+m.ms) || 0, 5_000, 3 * 3_600_000); t = { dur: ms, endsAt: now + ms, left: null, by }; break; }
+      case "pause": if (!t || t.left != null || t.endsAt <= now) return; t.left = t.endsAt - now; t.endsAt = null; break;
+      case "resume": if (!t || t.left == null) return; t.endsAt = now + t.left; t.left = null; break;
+      case "add": {
+        if (!t) return;
+        const ms = bound(Math.round(+m.ms) || 0, -3_600_000, 3_600_000);
+        if (t.left != null) t.left = Math.max(1000, t.left + ms);
+        else t.endsAt = Math.max(now + 1000, Math.max(now, t.endsAt) + ms);
+        t.dur = Math.max(1000, t.dur + ms);
+        break;
+      }
+      case "stop": t = null; break;
+      default: return;
+    }
+    if (t) await this.ctx.storage.put("timer", t); else await this.ctx.storage.delete("timer");
+    this.broadcast({ t: "timer", timer: t, now });
   }
 
   async webSocketClose(ws, code) {

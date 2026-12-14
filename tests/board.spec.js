@@ -193,3 +193,72 @@ test("export the board as PNG and SVG", async ({ browser }) => {
   expect(text).toContain("Went well");
   expect(text).toContain(">Shipped"); // sticky text is wrapped into lines
 });
+
+test("voting session and shared timer", async ({ browser }) => {
+  const url = board("vote");
+  const a = await person(browser, "Diego", errors), b = await person(browser, "Ana", errors);
+  await open(a, url);
+  await open(b, url);
+  await sticky(a, 300, 400, "Alpha");
+  await sticky(a, 600, 400, "Beta");
+  await sticky(a, 900, 400, "Gamma");
+  await a.keyboard.press("Escape");
+  await expect(b.locator(".it.sticky")).toHaveCount(3);
+  const centre = (page, t) => page.locator(".it.sticky", { hasText: t }).evaluate((e) => {
+    const r = e.getBoundingClientRect(); return [r.x + r.width / 2, r.y + r.height / 2];
+  });
+
+  // A starts a vote on the whole board: 3 votes each, stacking allowed, with a 1 minute timer.
+  await a.click("#vbtn");
+  await a.fill("#vPer", "3");
+  await a.check("#vMulti");
+  await a.selectOption("#vTime", "60000");
+  await a.click("#vGo");
+  await expect(b.locator("#fac")).toContainText("3 of 3 votes left");
+  await expect(b.locator("#fac .clock")).toHaveText(/^[01]:\d\d$/);
+
+  // B puts two votes on Beta, takes one back with its dot, then adds it again. A votes Gamma.
+  const [bx, by] = await centre(b, "Beta");
+  await b.mouse.click(bx, by);
+  await b.mouse.click(bx, by);
+  await expect(b.locator("#ov .vb")).toHaveText("●●");
+  await b.click("#ov .vb");
+  await expect(b.locator("#ov .vb")).toHaveText("●");
+  await b.mouse.click(bx, by);
+  const [gx, gy] = await centre(a, "Gamma");
+  await a.mouse.click(gx, gy);
+  await expect(a.locator("#fac")).toContainText("2 voted");
+  // Votes stay hidden until the end: A sees only its own dot, no counts.
+  await expect(a.locator("#ov .vb")).toHaveCount(1);
+  await expect(a.locator("#ov .vr")).toHaveCount(0);
+
+  await a.click("#fac [data-f=end]");
+  for (const p of [a, b]) {
+    await expect(p.locator("#fac")).toContainText("3 votes from 2 people");
+    await expect(p.locator("#ov .vr")).toHaveText(["2", "1"]);
+  }
+  await b.click("#fac [data-f=list]");
+  await expect(b.locator("#facList button")).toHaveText(["2Beta", "1Gamma"]);
+  await b.click("#fac [data-f=top]");
+  await expect(b.locator("#toast")).toContainText("Selected 2 top items");
+
+  // Timer: pause holds for everyone, +1 min syncs, stop clears it.
+  await b.click("#fac [data-f=pause]");
+  await expect(a.locator("#fac [data-f=resume]")).toBeVisible();
+  const held = await a.textContent("#fac .clock");
+  await a.waitForTimeout(1200);
+  await expect(a.locator("#fac .clock")).toHaveText(held);
+  await a.click("#fac [data-f=add]");
+  const [m, sec] = held.split(":").map(Number);
+  await expect(b.locator("#fac .clock")).toHaveText(`${m + 1}:${String(sec).padStart(2, "0")}`);
+  await a.click("#fac [data-f=stop]");
+  await a.click("#fac [data-f=close]");
+  await expect(b.locator("#fac")).toBeHidden();
+
+  // A timer started from the dialog survives a reload.
+  await b.click("#tbtn");
+  await b.click('#tPresets [data-tm="2"]');
+  await expect(a.locator("#fac .clock")).toHaveText(/^[12]:\d\d$/);
+  await a.reload();
+  await expect(a.locator("#fac .clock")).toHaveText(/^[12]:\d\d$/);
+});

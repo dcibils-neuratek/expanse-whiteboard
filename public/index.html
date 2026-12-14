@@ -151,6 +151,38 @@ button:focus-visible,input:focus-visible,textarea:focus-visible{outline:2px soli
 @media (max-width:640px){#net span{display:none}}
 #toast{position:fixed;left:50%;top:76px;transform:translateX(-50%);background:var(--ink);color:var(--bg);padding:10px 16px;border-radius:10px;font-size:14px;z-index:20;opacity:0;transition:opacity .2s;pointer-events:none}
 #toast.on{opacity:1}
+#fac{position:fixed;left:50%;bottom:16px;transform:translateX(-50%);z-index:7;display:none;width:max-content;align-items:center;gap:4px;padding:4px 4px 4px 12px;font-size:14px;max-width:calc(100vw - 24px);flex-wrap:wrap;justify-content:center}
+@media (max-width:640px){#fac{bottom:132px}}
+body.fac-on #hint{display:none}
+#fac .part{display:flex;align-items:center;gap:2px}
+#fac .part+.part{border-left:1px solid var(--line);margin-left:6px;padding-left:10px}
+#fac .clock{font:600 20px/1 'Space Grotesk',Inter,sans-serif;font-variant-numeric:tabular-nums;min-width:62px;text-align:center;padding:0 4px}
+#fac .clock.low{color:var(--acc)}
+#fac .clock.done{color:var(--acc);animation:blink 1s steps(2) infinite}
+@keyframes blink{50%{opacity:.3}}
+#fac .st{padding:0 6px;white-space:nowrap}
+#fac .st b{font-weight:600}
+#fac .tb{height:36px}
+#fac .ib{width:36px;height:36px}
+#facList{display:none;position:fixed;left:50%;transform:translateX(-50%);z-index:7;flex-direction:column;width:min(380px,calc(100vw - 24px));max-height:50vh;overflow:auto;padding:6px}
+#facList button{display:flex;gap:10px;align-items:center;text-align:left;border:0;background:none;padding:8px 10px;border-radius:8px;cursor:pointer;font-size:14px;color:var(--ink)}
+#facList button:hover{background:var(--soft)}
+#facList button b{min-width:28px;height:28px;border-radius:14px;background:var(--acc);color:#fff;display:grid;place-items:center;font-size:13px;flex:none}
+#facList button span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.voting .it:not(.vel):not(.frame):not(.comment),.results .it:not(.vel):not(.frame):not(.comment){opacity:.3}
+.voting .it.vel{cursor:pointer}
+#ov .vb,#ov .vr{position:absolute;transform:translate(-70%,-30%);min-width:28px;height:28px;padding:0 8px;border-radius:14px;display:grid;place-items:center;font:600 13px Inter,sans-serif;box-shadow:0 2px 6px #0003;white-space:nowrap}
+#ov .vb{background:#fff;color:var(--acc);border:2px solid var(--acc);pointer-events:auto;cursor:pointer;letter-spacing:1px}
+#ov .vb:hover{background:var(--acc);color:#fff}
+#ov .vr{background:var(--acc);color:#fff;font-size:15px;height:32px;min-width:32px}
+#ov .vr.top{box-shadow:0 0 0 3px #fff,0 0 0 6px var(--acc)}
+.opts{display:flex;flex-wrap:wrap;gap:8px;margin:6px 0 14px}
+.opts button,.opts label{height:40px;padding:0 14px;border-radius:9px;border:1px solid var(--line);background:var(--panel);color:var(--ink);cursor:pointer;font-size:14px;display:flex;align-items:center;gap:8px}
+.opts button.on,.opts label.on{border-color:var(--acc);box-shadow:0 0 0 2px #ff2e7e33}
+.fld{display:flex;align-items:center;gap:10px;margin:4px 0 12px;font-size:14px;flex-wrap:wrap}
+.fld input[type=number]{width:72px;height:40px;border:1px solid var(--line);border-radius:8px;background:var(--bg);color:var(--ink);padding:0 10px;font:inherit}
+.fld select{height:40px;border:1px solid var(--line);border-radius:8px;background:var(--bg);color:var(--ink);padding:0 10px;font:inherit}
+dialog h3{margin:14px 0 4px;font-size:14px;font-weight:600}
 dialog{border:0;border-radius:14px;background:var(--panel);color:var(--ink);box-shadow:var(--sh);padding:22px;width:min(560px,calc(100vw - 32px))}
 dialog::backdrop{background:#06222e66}
 .chips{display:flex;flex-wrap:wrap;gap:8px;margin-bottom:14px}
@@ -218,6 +250,8 @@ label.btn input{position:absolute;opacity:0;width:1px;height:1px}
 <div class="pn" id="follow"><span id="fwho"></span><button class="tb" id="fstop">Stop following</button></div>
 <div class="pn" id="acts">
   <div id="people" aria-label="People on this board"></div>
+  <button class="ib mp" id="tbtn" title="Timer" aria-label="Timer"><svg class="ic" viewBox="0 0 24 24"><path d="M12 21a8 8 0 1 0 0-16 8 8 0 0 0 0 16zM12 9v4l2.5 2.5M9.5 2.5h5"/></svg></button>
+  <button class="ib mp" id="vbtn" title="Vote" aria-label="Vote"><svg class="ic" viewBox="0 0 24 24"><path d="M4 12.5l5 5L20 6.5"/></svg></button>
   <button class="ib" id="cbtn" title="Comments" aria-label="Comments"><svg class="ic" viewBox="0 0 24 24"><path d="M4 5h16v11H10l-5 4v-4H4z"/></svg><b id="ccount"></b></button>
   <button class="ib" id="undo" title="Undo (Ctrl+Z)" aria-label="Undo"><svg class="ic" viewBox="0 0 24 24"><path d="M9 14L4 9l5-5M4 9h10.5a5.5 5.5 0 0 1 0 11H11"/></svg></button>
   <button class="ib" id="redo" title="Redo (Ctrl+Shift+Z)" aria-label="Redo"><svg class="ic" viewBox="0 0 24 24"><path d="M15 14l5-5-5-5M20 9H9.5a5.5 5.5 0 0 0 0 11H13"/></svg></button>
@@ -269,6 +303,27 @@ label.btn input{position:absolute;opacity:0;width:1px;height:1px}
   <p class="small">Changed your mind afterwards? Restore again to a time just before you restored.</p>
   <div class="row"><button class="btn" type="button" id="hno">Cancel</button><button class="btn pri" id="hyes">Restore board</button></div></form>
 </dialog>
+<div class="pn" id="fac" role="status" aria-live="polite"></div>
+<div class="pn" id="facList" aria-label="Vote results"></div>
+<dialog id="dVote"><form id="fVote">
+  <h2>Start a vote</h2>
+  <p>Everyone clicks the items they back. Votes stay hidden until you end the vote.</p>
+  <h3>Vote on</h3>
+  <div class="opts" id="vScope"></div>
+  <h3>Votes per person</h3>
+  <div class="fld"><input type="number" id="vPer" min="1" max="20" value="5" aria-label="Votes per person">
+    <label><input type="checkbox" id="vMulti"> Allow several votes on one item</label></div>
+  <h3>Timer</h3>
+  <div class="fld"><select id="vTime" aria-label="Timer"><option value="0">No timer</option><option value="60000">1 minute</option><option value="120000">2 minutes</option><option value="180000" selected>3 minutes</option><option value="300000">5 minutes</option><option value="600000">10 minutes</option></select></div>
+  <div class="row"><button class="btn" type="button" id="vNo">Cancel</button><button class="btn pri" id="vGo">Start vote</button></div>
+</form></dialog>
+<dialog id="dTimer"><form id="fTimer">
+  <h2>Timer</h2>
+  <p>Everyone on the board sees the same countdown.</p>
+  <div class="opts" id="tPresets"></div>
+  <div class="fld"><label for="tMin">Or minutes</label><input type="number" id="tMin" min="0.5" max="180" step="0.5" value="5"></div>
+  <div class="row"><button class="btn" type="button" id="tNo">Cancel</button><button class="btn pri" id="tGo">Start</button></div>
+</form></dialog>
 <dialog id="tpl">
   <h2>Templates</h2>
   <p id="tplp">Pick one to add it to the board.</p>
@@ -447,7 +502,7 @@ function make(it){const el=document.createElement('div');el.className='it '+it.t
  if(it.type==='frame'){el.innerHTML='<div class="flab"></div>';el.firstChild.dataset.id=it.id}
  else{el.dataset.id=it.id;el.innerHTML=it.type==='shape'?'<svg></svg><div class="txt"></div>':it.type==='pen'?'<svg width="1" height="1"><path fill="none" stroke-linecap="round" stroke-linejoin="round"/></svg>':it.type==='image'?'<img alt="" draggable="false">':it.type==='comment'?'<div class="pin"><span></span><b></b></div>':'<div class="txt"></div>'}
  return el}
-function update(el,it){const s=el.style,ed=editing===it.id;s.transform=`translate(${it.x}px,${it.y}px)`;s.width=it.w+'px';
+function update(el,it){const s=el.style,ed=editing===it.id;el.classList.toggle('vel',!!vote&&(vote.open?eligible(it):!!(vote.results&&vote.results[it.id])));s.transform=`translate(${it.x}px,${it.y}px)`;s.width=it.w+'px';
  if(it.type==='comment'){s.width=s.height='0';const live=liveMsgs(it),c=it.resolved?'\u2713':initials((live[0]||{n:'?'}).n),n=live.length>1?String(live.length):'';
   const pn=el.firstChild;if(pn.firstChild.textContent!==c)pn.firstChild.textContent=c;if(pn.lastChild.textContent!==n)pn.lastChild.textContent=n;
   el.classList.toggle('res',it.resolved);el.classList.toggle('on',sel.has(it.id));el.classList.toggle('hid',it.resolved&&!showRes&&!sel.has(it.id));return}
@@ -495,6 +550,10 @@ function renderOv(){let h='';const its=[...sel].map(byId).filter(Boolean),boxes=
     for(const [k,cx,cy,ox,oy] of [['n',.5,0,0,-1],['e',1,.5,1,0],['s',.5,1,0,1],['w',0,.5,-1,0]])h+=`<div class="dot" data-dot="${k}" style="left:${r.x+r.w*cx+ox*24}px;top:${r.y+r.h*cy+oy*24}px"></div>`}}
  if(draft){const q=sr({x:draft.x,y:draft.y,w:0,h:0});h+=`<div class="pin" style="left:${q.x}px;top:${q.y}px"><span>${esc(initials(myName()))}</span><b></b></div>`}
  for(const g of guides){const q=sr(g);h+=`<div class="gd" style="left:${q.x}px;top:${q.y}px;width:${Math.max(1,q.w)}px;height:${Math.max(1,q.h)}px"></div>`}
+ if(vote){const n=vote.open?tally(myVotes):vote.results||{},top=vote.open?0:topCut(n,3);
+  for(const [id,c] of Object.entries(n)){const it=byId(id);if(!it||!c)continue;const q=sr(it);
+   h+=vote.open?`<div class="vb" data-vb="${id}" style="left:${q.x+q.w}px;top:${q.y}px" title="Your votes. Click to take one back.">${'\u25cf'.repeat(Math.min(c,5))}${c>5?c:''}</div>`
+    :`<div class="vr${c>=top?' top':''}" style="left:${q.x+q.w}px;top:${q.y}px" title="${c} vote${c>1?'s':''}">${c}</div>`}}
  if(marq)h+=box(sr(marq),'mq');
  if(hoverT){const it=byId(hoverT);if(it)h+=box(sr(it),'hov')}
  ov.innerHTML=h;placeCtx(its.filter(i=>i.type!=='comment'));renderThread();renderCursors()}
@@ -676,6 +735,8 @@ stage.addEventListener('pointerdown',e=>{
  if(e.button===1||spaceDown||tool==='hand'||touchPan){drag={mode:'pan',sx:e.clientX,sy:e.clientY,vx:S.view.x,vy:S.view.y};stage.classList.add('panning');return}
  if(e.button!==0)return;
  const bf=snap();
+ if(tool==='select'&&vote&&vote.open){const vb=e.target.closest('[data-vb]');if(vb){castVote(vb.dataset.vb,false);return}
+  const it=hit&&byId(hit.dataset.id);if(it&&eligible(it)){castVote(it.id,!(e.altKey||e.shiftKey));return}}
  if(tool==='select'){
   const one=byId([...sel][0]);
   const le=e.target.closest('[data-le]');
@@ -944,6 +1005,72 @@ $('#jload').onclick=()=>loadJSON($('#json').value);
 $('#file').onchange=e=>{const f=e.target.files[0];if(!f)return;f.text().then(t=>{$('#json').value=t;loadJSON(t)});e.target.value=''};
 addEventListener('resize',()=>{renderOv();drawMM()});
 
+/* ---------- facilitation: votes and timer ---------- */
+let vote=null,myVotes=[],vScope=null,timer=null,skew=0,tickT=0,chimed='';
+const facEl=$('#fac'),facList=$('#facList'),VOTABLE=['sticky','shape','text','image'];
+function voterKey(){let k='';try{k=localStorage.getItem('expanse-vk')||''}catch(e){}if(!/^[\w-]{8,40}$/.test(k)){k=uid()+uid()+uid();try{localStorage.setItem('expanse-vk',k)}catch(e){}}return k}
+const eligible=it=>!!vote&&vote.open&&VOTABLE.includes(it.type)&&(!vScope||vScope.has(it.id));
+const tally=list=>{const n={};for(const id of list)n[id]=(n[id]||0)+1;return n};
+function topCut(n,k){const v=Object.values(n).sort((a,b)=>b-a);return v.length?v[Math.min(k,v.length)-1]:Infinity}   // the count an item needs to be in the top k (ties included)
+const itemLabel=it=>it?(it.text||'').replace(/\s+/g,' ').trim().slice(0,80)||({image:'Image',shape:'Shape',text:'Text',sticky:'Sticky note'}[it.type]||'Item'):'(deleted)';
+function setVote(v,mine){const was=vote;vote=v&&typeof v==='object'?v:null;myVotes=Array.isArray(mine)?mine.filter(x=>typeof x==='string'):[];
+ vScope=vote&&Array.isArray(vote.scope)?new Set(vote.scope):null;
+ if(vote&&!vote.open&&was&&was.open)toast('Vote ended'+(vote.endedBy?' by '+String(vote.endedBy).split('@')[0]:'')+'. Results are on the board.');
+ if(vote&&vote.open&&(!was||was.id!==vote.id)&&loaded)toast(`${String(vote.by).split('@')[0]} started a vote. Click items to vote.`);
+ if(!vote||vote.open)facList.style.display='none';
+ stage.classList.toggle('voting',!!vote&&vote.open);stage.classList.toggle('results',!!vote&&!vote.open);if(vote&&vote.open&&tool!=='select')setTool('select');
+ if(S)render();renderFac()}
+function castVote(id,add){if(!vote||!vote.open)return;
+ if(add){if(!vote.multi&&myVotes.includes(id))add=false;else if(myVotes.length>=vote.per){toast(`You have used all ${vote.per} votes. Click one of your dots to take a vote back.`);return}}
+ if(!add){const k=myVotes.lastIndexOf(id);if(k<0)return;myVotes.splice(k,1)}else myVotes.push(id);
+ send({t:'vote',op:add?'cast':'uncast',item:id});render();renderFac()}
+function setTimer(t,now){timer=t&&typeof t==='object'?t:null;if(Number.isFinite(now))skew=now-Date.now();clearInterval(tickT);tickT=0;
+ if(timer)tickT=setInterval(renderFac,250);renderFac()}
+const tLeft=()=>!timer?0:timer.left!=null?timer.left:timer.endsAt-(Date.now()+skew);
+const mmss=ms=>{const s=Math.max(0,Math.ceil(ms/1000));return Math.floor(s/60)+':'+String(s%60).padStart(2,'0')};
+function chime(){try{const a=new(window.AudioContext||window.webkitAudioContext)();[0,.22,.44].forEach((d,i)=>{const o=a.createOscillator(),g=a.createGain();o.frequency.value=[880,1175,1568][i];o.connect(g);g.connect(a.destination);
+ g.gain.setValueAtTime(.0001,a.currentTime+d);g.gain.exponentialRampToValueAtTime(.18,a.currentTime+d+.02);g.gain.exponentialRampToValueAtTime(.0001,a.currentTime+d+.5);o.start(a.currentTime+d);o.stop(a.currentTime+d+.55)})}catch(e){}}
+function renderFac(){let h='';
+ if(timer){const left=tLeft(),paused=timer.left!=null,done=!paused&&left<=0;
+  if(done&&-left>20000){clearInterval(tickT);tickT=0}   // keep "time's up" on screen for 20 seconds
+  else{if(done&&chimed!==String(timer.endsAt)){chimed=String(timer.endsAt);if(-left<3000)chime()}
+   h+=`<span class="part"><span class="clock${done?' done':left<30000?' low':''}" title="Timer started by ${esc(String(timer.by||'').split('@')[0])}">${done?'Time\u2019s up':mmss(left)}</span>`+
+    (done?'':`<button class="tb" data-f="${paused?'resume':'pause'}">${paused?'Resume':'Pause'}</button><button class="tb" data-f="add">+1 min</button>`)+
+    `<button class="ib" data-f="stop" title="Stop timer" aria-label="Stop timer"><svg class="ic" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg></button></span>`}}
+ if(vote){if(vote.open){const left=vote.per-myVotes.length;
+   h+=`<span class="part"><span class="st"><b>Voting</b> · ${left} of ${vote.per} vote${vote.per>1?'s':''} left · ${vote.voters} voted</span><button class="tb" data-f="end">End vote</button></span>`}
+  else{const n=vote.results||{},total=Object.values(n).reduce((a,b)=>a+b,0);
+   h+=`<span class="part"><span class="st"><b>Results</b> · ${total} vote${total===1?'':'s'} from ${vote.voters} ${vote.voters===1?'person':'people'}</span>`+
+    (total?`<button class="tb" data-f="list">Ranking</button><button class="tb" data-f="top">Select top 3</button>`:'')+`<button class="tb" data-f="close">Done</button></span>`}}
+ if(facEl._h!==h){facEl._h=h;facEl.innerHTML=h}facEl.style.display=h?'flex':'none';document.body.classList.toggle('fac-on',!!h)}
+function showRanking(){const n=(vote&&vote.results)||{},rows=Object.entries(n).sort((a,b)=>b[1]-a[1]).slice(0,30);
+ facList.innerHTML=rows.map(([id,c])=>`<button type="button" data-rid="${esc(id)}"><b>${c}</b><span>${esc(itemLabel(byId(id)))}</span></button>`).join('')||'<p style="padding:8px">No votes were cast.</p>';
+ facList.style.bottom=innerHeight-facEl.getBoundingClientRect().top+8+'px';facList.style.display=facList.style.display==='flex'?'none':'flex'}
+facList.addEventListener('click',e=>{const b=e.target.closest('[data-rid]'),it=b&&byId(b.dataset.rid);if(!it)return;sel=new Set([it.id]);const c=ctr(it);S.view.x=innerWidth/2-c.x*S.view.z;S.view.y=innerHeight/2-c.y*S.view.z;applyView();render()});
+facEl.addEventListener('click',e=>{const b=e.target.closest('[data-f]');if(!b)return;const f=b.dataset.f;
+ if(['pause','resume','stop'].includes(f))send({t:'timer',op:f});else if(f==='add')send({t:'timer',op:'add',ms:60000});
+ else if(f==='end')send({t:'vote',op:'end'});else if(f==='close'){send({t:'vote',op:'close'});facList.style.display='none'}
+ else if(f==='list')showRanking();
+ else if(f==='top'){const n=vote.results||{},cut=topCut(n,3);sel=new Set(Object.keys(n).filter(id=>n[id]>=cut&&byId(id)));render();toast(`Selected ${sel.size} top item${sel.size===1?'':'s'}.`)}});
+for(const el of [facEl,facList])for(const ev of ['pointerdown','wheel'])el.addEventListener(ev,e=>e.stopPropagation());
+/* starting a vote: on the selection (and what sits in selected frames), or on everything votable */
+function voteTargets(){const ids=new Set();for(const id of sel){const i=byId(id);if(!i)continue;if(i.type==='frame'){for(const x of S.items)if(VOTABLE.includes(x.type)&&inside(x,i))ids.add(x.id)}else if(VOTABLE.includes(i.type))ids.add(i.id)}return[...ids]}
+let vPick='all';
+$('#vbtn').onclick=()=>{if(vote&&vote.open){toast('A vote is already running. End it from the bar at the top.');return}
+ const t=voteTargets(),all=S.items.filter(i=>VOTABLE.includes(i.type)).length;vPick=t.length?'sel':'all';
+ $('#vScope').innerHTML=(t.length?`<button type="button" data-vs="sel">Selected items (${t.length})</button>`:'')+`<button type="button" data-vs="all">Everything on the board (${all})</button>`;
+ $('#vScope').querySelectorAll('button').forEach(b=>b.classList.toggle('on',b.dataset.vs===vPick));$('#vScope')._t=t;$('#dVote').showModal()};
+$('#vScope').addEventListener('click',e=>{const b=e.target.closest('[data-vs]');if(!b)return;vPick=b.dataset.vs;$('#vScope').querySelectorAll('button').forEach(x=>x.classList.toggle('on',x===b))});
+$('#vNo').onclick=()=>$('#dVote').close();
+$('#fVote').onsubmit=e=>{e.preventDefault();const scope=vPick==='sel'?$('#vScope')._t:null;
+ if(!scope&&!S.items.some(i=>VOTABLE.includes(i.type))){toast('Add some sticky notes or shapes to vote on first.');return}
+ send({t:'vote',op:'start',scope,per:clamp(Math.round(+$('#vPer').value)||5,1,20),multi:$('#vMulti').checked});
+ const ms=+$('#vTime').value;if(ms)send({t:'timer',op:'start',ms});sel.clear();$('#dVote').close()};
+$('#tbtn').onclick=()=>{$('#tPresets').innerHTML=[1,2,3,5,10,15].map(m=>`<button type="button" data-tm="${m}">${m} min</button>`).join('');$('#dTimer').showModal()};
+$('#tPresets').addEventListener('click',e=>{const b=e.target.closest('[data-tm]');if(!b)return;send({t:'timer',op:'start',ms:+b.dataset.tm*60000});$('#dTimer').close()});
+$('#tNo').onclick=()=>$('#dTimer').close();
+$('#fTimer').onsubmit=e=>{e.preventDefault();const m=+$('#tMin').value;if(!(m>0)){toast('Enter a number of minutes.');return}send({t:'timer',op:'start',ms:Math.round(m*60000)});$('#dTimer').close()};
+
 /* ---------- comments ---------- */
 let draft=null,showRes=false,thKey='';
 const thEl=$('#thread'),thIn=$('#thIn');
@@ -1031,7 +1158,7 @@ function restoreLive(pid){const ids=live.get(pid);live.delete(pid);if(!ids)retur
 function setTitleLocal(t){S.title=t;if(document.activeElement!==titleIn)titleIn.value=t;document.title=(t||'Untitled board')+' – Expanse'}
 function onMsg(m){
  switch(m.t){
- case'init':{me=m.you;peers.clear();for(const p of m.peers||[])if(p&&p.id)peers.set(p.id,{...p,t:Date.now()});live.clear();
+ case'init':{setVote(m.vote,m.mine);setTimer(m.timer,m.now);me=m.you;peers.clear();for(const p of m.peers||[])if(p&&p.id)peers.set(p.id,{...p,t:Date.now()});live.clear();
   const server=new Map((clean(m.items)||[]).map(i=>[i.id,i])),local=new Map(S.items.map(i=>[i.id,i])),act=activeIds(),next=[];
   synced=new Map();
   for(const [id,it] of server){synced.set(id,canon(it));
@@ -1053,10 +1180,12 @@ function onMsg(m){
  case'leave':{peers.delete(m.id);restoreLive(m.id);if(following===m.id)stopFollow();render();renderPeople();setNet('live');break}
  case'p':{const p=peers.get(m.id);if(!p)break;const old=nameOf(p);p.p=m.p&&typeof m.p==='object'?m.p:{};p.t=Date.now();
   if(following===m.id)followTo(p);renderCursors();if(nameOf(p)!==old){renderPeople();setNet('live')}break}
+ case'vote':setVote(m.vote,m.mine);break;
+ case'timer':setTimer(m.timer,m.now);break;
  case'err':toast(String(m.msg||'Something went wrong').slice(0,160));break;
  case'restoring':{const t=new Date(+m.at);toast('Board restored to '+(isFinite(t)?t.toLocaleString():'an earlier time')+(m.by?' by '+String(m.by).split('@')[0]:'')+'. Reloading it…');restoring=true;break}}}
 function connect(){if(ws)return;setNet(loaded?'off':'connecting');
- let s;try{s=new WebSocket((location.protocol==='https:'?'wss://':'ws://')+location.host+'/api/board/'+BOARD+'/ws')}catch(e){return later()}
+ let s;try{s=new WebSocket((location.protocol==='https:'?'wss://':'ws://')+location.host+'/api/board/'+BOARD+'/ws?vk='+voterKey())}catch(e){return later()}
  ws=s;s.onopen=()=>{retry=0};
  s.onmessage=e=>{let m;try{m=JSON.parse(e.data)}catch(err){return}if(m&&typeof m==='object')onMsg(m)};
  s.onclose=e=>{if(ws!==s)return;ws=null;for(const id of [...live.keys()])restoreLive(id);peers.clear();renderPeople();setNet('off');render();
