@@ -88,6 +88,9 @@ body{background:var(--bg);color:var(--ink);font:15px/1.4 Inter,system-ui,sans-se
 .hd[data-h=nw],.hd[data-h=se]{cursor:nwse-resize}.hd[data-h=ne],.hd[data-h=sw]{cursor:nesw-resize}
 .dot{width:16px;height:16px;margin:-8px 0 0 -8px;border-radius:50%;background:var(--acc);border:3px solid #fff;box-shadow:0 1px 4px #0004;pointer-events:auto;cursor:crosshair}
 .mq{background:#ff2e7e12;border:1px solid var(--acc)}
+.gd{background:var(--acc);opacity:.85}
+.lkb{margin:-12px 0 0 -12px;width:24px;height:24px;border-radius:50%;background:var(--acc);color:#fff;display:grid;place-items:center}
+.lkb .ic{width:14px;height:14px}
 .hov{border:2px solid var(--acc);border-radius:5px;box-shadow:0 0 0 4px #ff2e7e2a}
 @media (pointer:coarse){.hd{width:22px;height:22px;margin:-11px 0 0 -11px}.dot{width:24px;height:24px;margin:-12px 0 0 -12px}}
 .pn{position:fixed;z-index:5;background:var(--panel);border-radius:12px;box-shadow:var(--sh);display:flex;gap:2px;padding:4px}
@@ -274,6 +277,10 @@ label.btn input{position:absolute;opacity:0;width:1px;height:1px}
     <tr><td>Select all / delete</td><td><kbd>Ctrl+A</kbd> · <kbd>Delete</kbd></td></tr>
     <tr><td>Bring forward / send back</td><td><kbd>]</kbd> · <kbd>[</kbd></td></tr>
     <tr><td>Nudge</td><td>Arrows, <kbd>Shift</kbd> for 10</td></tr>
+    <tr><td>Move or resize without snapping</td><td>Hold <kbd>Alt</kbd></td></tr>
+    <tr><td>Group / ungroup</td><td><kbd>Ctrl+G</kbd> · <kbd>Ctrl+Shift+G</kbd></td></tr>
+    <tr><td>Lock / unlock</td><td><kbd>Ctrl+Shift+L</kbd></td></tr>
+    <tr><td>Comment</td><td><kbd>C</kbd></td></tr>
     <tr><td>Zoom / fit</td><td><kbd>Ctrl+scroll</kbd> · <kbd>+</kbd> <kbd>-</kbd> · <kbd>Shift+1</kbd></td></tr>
   </tbody></table>
   <div class="row"><button class="btn pri" id="kclose">Done</button></div>
@@ -298,7 +305,10 @@ const IC={
  line:'M5 18C10 18 9 6 18 6M14 3l4 3-3 4',pen:'M4 20l1-4L16.5 4.5a2.1 2.1 0 0 1 3 3L8 19zM14.5 6.5l3 3',frame:'M7 3v18M17 3v18M3 7h18M3 17h18',
  round:'M8 5h8a4 4 0 0 1 4 4v6a4 4 0 0 1-4 4H8a4 4 0 0 1-4-4V9a4 4 0 0 1 4-4z',diamond:'M12 3l9 9-9 9-9-9z',triangle:'M12 4l9 16H3z',
  front:'M12 19V6M6 11l6-6 6 6',back:'M12 5v13M6 13l6 6 6-6',dup:'M9 9h11v11H9zM5 15V4h11',del:'M4 7h16M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3',
- edit:'M5 7V5h14v2M12 5v14M9 19h6',image:'M4 5h16v14H4zM4 16l5-5 4 4 3-3 4 4M15 9.5a1.5 1.5 0 1 0 .01 0',dash:'M3 12h4M10 12h4M17 12h4',minus:'M7 12h10',plus:'M12 7v10M7 12h10',comment:'M4 5h16v11H10l-5 4v-4H4z'};
+ edit:'M5 7V5h14v2M12 5v14M9 19h6',image:'M4 5h16v14H4zM4 16l5-5 4 4 3-3 4 4M15 9.5a1.5 1.5 0 1 0 .01 0',dash:'M3 12h4M10 12h4M17 12h4',minus:'M7 12h10',plus:'M12 7v10M7 12h10',comment:'M4 5h16v11H10l-5 4v-4H4z',lock:'M6 11h12v9H6zM8.5 11V8a3.5 3.5 0 0 1 7 0v3',
+ al:'M4 3v18M8 7h12v4H8zM8 14h7v4H8z',ac:'M12 3v18M6 7h12v4H6zM8.5 14h7v4h-7z',ar:'M20 3v18M4 7h12v4H4zM9 14h7v4H9z',
+ at:'M3 4h18M7 8h4v12H7zM14 8h4v7h-4z',am:'M3 12h18M7 6h4v12H7zM14 8.5h4v7h-4z',ab:'M3 20h18M7 4h4v12H7zM14 9h4v7h-4z',
+ dh:'M4 3v18M20 3v18M10 7h4v10h-4z',dv:'M3 4h18M3 20h18M7 10h10v4H7z'};
 const TOOLS=[['select','Select','V'],['hand','Pan','H'],['sticky','Sticky note','N'],['text','Text','T'],['rect','Rectangle','R'],['ellipse','Ellipse','O'],['line','Connector','L'],['pen','Pen','P'],['frame','Frame','F'],['comment','Comment','C'],['image','Image','I']];
 
 let S,sel=new Set(),tool='select',editing=null,edBefore=null,drag=null,spaceDown=false,tmp=null,hoverT=null,marq=null,clip=null,clipText='';
@@ -317,6 +327,7 @@ function clean(arr){
   if(!r||!TYPES.includes(r.type))continue;
   let id=String(r.id||'').replace(/[^\w-]/g,'').slice(0,24);if(!id||seen.has(id))id=uid();seen.add(id);
   const i={id,type:r.type,color:HEX.test(r.color)?r.color:null,z:num(r.z,out.length)};
+  if(typeof r.g==='string'&&/^[\w-]{1,24}$/.test(r.g))i.g=r.g;if(r.lk)i.lk=true;
   if(r.type==='line')Object.assign(i,{a:ref(r.a),b:ref(r.b),arrow:['end','both','none'].includes(r.arrow)?r.arrow:'end',dash:!!r.dash,sw:clamp(num(r.sw,2),1,12),route:['curve','straight','elbow'].includes(r.route)?r.route:'curve',text:typeof r.text==='string'?r.text.slice(0,500):''});
   else{
    Object.assign(i,{x:num(r.x),y:num(r.y),w:Math.max(1,num(r.w,100)),h:Math.max(1,num(r.h,100)),text:typeof r.text==='string'?r.text.slice(0,5000):''});
@@ -456,29 +467,42 @@ function renderLinks(){
 const lbEls=new Map();
 const box=(r,c)=>`<div class="${c}" style="left:${r.x}px;top:${r.y}px;width:${r.w}px;height:${r.h}px"></div>`;
 function renderOv(){let h='';const its=[...sel].map(byId).filter(Boolean),boxes=its.filter(i=>i.type!=='line'&&i.type!=='comment');
- if(its.length===1&&its[0].type==='line'&&!editing&&(!drag||drag.mode==='lend')){const e=ends(its[0]);if(e)for(const [k,q] of [['a',e[0]],['b',e[1]]]){const r=sr({x:q.x,y:q.y,w:0,h:0});h+=`<div class="hd le" data-le="${k}" style="left:${r.x}px;top:${r.y}px" title="Drag to reconnect"></div>`}}
+ if(its.length===1&&its[0].type==='line'&&!its[0].lk&&!editing&&(!drag||drag.mode==='lend')){const e=ends(its[0]);if(e)for(const [k,q] of [['a',e[0]],['b',e[1]]]){const r=sr({x:q.x,y:q.y,w:0,h:0});h+=`<div class="hd le" data-le="${k}" style="left:${r.x}px;top:${r.y}px" title="Drag to reconnect"></div>`}}
  if(boxes.length){
   if(boxes.length>1)for(const b of boxes)h+=box(sr(b),'sb thin');
   const r=sr(union(boxes));h+=box(r,'sb');
-  if(its.length===1&&!editing&&(!drag||drag.mode==='resize')){
+  const anyLk=its.some(i=>i.lk);if(anyLk&&!drag)h+=`<div class="lkb" style="left:${r.x+r.w}px;top:${r.y}px" title="Locked">${ic(IC.lock)}</div>`;
+  if(boxes.length>1&&!anyLk&&!editing&&(!drag||drag.mode==='mresize'))for(const [k,cx,cy] of [['nw',0,0],['ne',1,0],['sw',0,1],['se',1,1]])h+=`<div class="hd" data-h="${k}" style="left:${r.x+r.w*cx}px;top:${r.y+r.h*cy}px"></div>`;
+  if(its.length===1&&!anyLk&&!editing&&(!drag||drag.mode==='resize')){
    for(const [k,cx,cy] of [['nw',0,0],['ne',1,0],['sw',0,1],['se',1,1]])h+=`<div class="hd" data-h="${k}" style="left:${r.x+r.w*cx}px;top:${r.y+r.h*cy}px"></div>`;
    if(!drag&&['sticky','shape','text','image'].includes(boxes[0].type))
     for(const [k,cx,cy,ox,oy] of [['n',.5,0,0,-1],['e',1,.5,1,0],['s',.5,1,0,1],['w',0,.5,-1,0]])h+=`<div class="dot" data-dot="${k}" style="left:${r.x+r.w*cx+ox*24}px;top:${r.y+r.h*cy+oy*24}px"></div>`}}
  if(draft){const q=sr({x:draft.x,y:draft.y,w:0,h:0});h+=`<div class="pin" style="left:${q.x}px;top:${q.y}px"><span>${esc(initials(myName()))}</span><b></b></div>`}
+ for(const g of guides){const q=sr(g);h+=`<div class="gd" style="left:${q.x}px;top:${q.y}px;width:${Math.max(1,q.w)}px;height:${Math.max(1,q.h)}px"></div>`}
  if(marq)h+=box(sr(marq),'mq');
  if(hoverT){const it=byId(hoverT);if(it)h+=box(sr(it),'hov')}
  ov.innerHTML=h;placeCtx(its.filter(i=>i.type!=='comment'));renderThread();renderCursors()}
 function ctxHtml(its){const types=new Set(its.map(i=>i.type)),one=types.size===1?its[0].type:null,sep='<span class="sep"></span>';let h='',pal=null;
+ if(its.some(i=>i.lk))return`<span class="lbl" style="display:grid;place-items:center">${ic(IC.lock)}</span><button class="tb" data-act="lock">Unlock</button>`;
+ const nb=its.filter(i=>i.type!=='line'&&i.type!=='comment').length,ids=its.map(i=>i.id).join();
+ if(alignFor===ids&&nb>1)return[['al','Align left'],['ac','Align centres'],['ar','Align right'],['at','Align top'],['am','Align middles'],['ab','Align bottom']].map(([k,t])=>`<button class="ib" data-act="al" data-v="${k}" title="${t}" aria-label="${t}">${ic(IC[k])}</button>`).join('')+
+  (nb>2?sep+[['dh','Space evenly, across'],['dv','Space evenly, down']].map(([k,t])=>`<button class="ib" data-act="dist" data-v="${k}" title="${t}" aria-label="${t}">${ic(IC[k])}</button>`).join(''):'')+sep+'<button class="tb" data-act="alignx">Done</button>';
  if(one==='line'||one==='pen'||one==='text')pal=LINEC;else if(one==='frame')pal=[null,...PAL];else if(![...types].some(t=>['line','pen','text','frame','image','comment'].includes(t)))pal=PAL;
  if(pal){const cur=its[0].color;h+=pal.map(c=>`<button class="sw${c===cur?' on':''}" data-act="color" data-v="${c||''}" title="Colour" aria-label="Colour ${c||'default'}"><i style="background:${c||(one==='frame'?'var(--panel)':'var(--ink)')}"></i></button>`).join('')+sep}
  if(one==='shape')h+=KINDS.map(k=>`<button class="ib${its[0].kind===k?' on':''}" data-act="kind" data-v="${k}" title="${k[0].toUpperCase()+k.slice(1)}" aria-label="${k}">${ic(IC[k==='rect'?'rect':k])}</button>`).join('')+sep;
  if(one==='text'||one==='shape')h+=`<button class="ib" data-act="fs" data-v="-" title="Smaller text" aria-label="Smaller text">${ic(IC.minus)}</button><span class="lbl">${Math.round(its[0].fs)}</span><button class="ib" data-act="fs" data-v="+" title="Larger text" aria-label="Larger text">${ic(IC.plus)}</button>`+sep;
  if(one==='line')h+=`<button class="tb" data-act="route">${{curve:'Curved',straight:'Straight',elbow:'Elbow'}[its[0].route||'curve']}</button><button class="tb" data-act="sw">${{2:'Thin',4:'Medium',6:'Thick'}[its[0].sw]||'Thin'}</button><button class="tb" data-act="arrow">${{end:'Arrow at end',both:'Arrows both ends',none:'No arrows'}[its[0].arrow]}</button><button class="ib${its[0].dash?' on':''}" data-act="dash" title="Dashed" aria-label="Dashed">${ic(IC.dash)}</button>`+sep;
  if(its.length===1&&['sticky','shape','text','frame','line'].includes(one))h+=`<button class="ib" data-act="edit" title="Edit text (Enter)" aria-label="Edit text">${ic(IC.edit)}</button>`;
+  const grouped=its.some(i=>i.g),oneGroup=grouped&&its.every(i=>i.g===its[0].g);
+ if(nb>1)h+=`<button class="tb" data-act="align" title="Align and space">Align</button>`;
+ if(its.length>1&&!oneGroup)h+=`<button class="tb" data-act="group" title="Group (Ctrl+G)">Group</button>`;
+ if(grouped)h+=`<button class="tb" data-act="ungroup" title="Ungroup (Ctrl+Shift+G)">Ungroup</button>`;
+ if(nb>1||its.length>1)h+=sep;
+ h+=`<button class="ib" data-act="lock" title="Lock (Ctrl+Shift+L)" aria-label="Lock">${ic(IC.lock)}</button>`;
  return h+`<button class="ib" data-act="front" title="Bring to front (])" aria-label="Bring to front">${ic(IC.front)}</button><button class="ib" data-act="back" title="Send to back ([)" aria-label="Send to back">${ic(IC.back)}</button><button class="ib" data-act="dup" title="Duplicate (Ctrl+D)" aria-label="Duplicate">${ic(IC.dup)}</button><button class="ib" data-act="del" title="Delete" aria-label="Delete">${ic(IC.del)}</button>`}
 function placeCtx(its){
  if(!its.length||(drag&&drag.mode!=='pan')||pinch){ctxEl.style.display='none';return}
- const key=its.map(i=>[i.id,i.color,i.kind,i.arrow,i.dash,i.fs,i.route,i.sw].join()).join('|')+(editing||'');
+ const key=its.map(i=>[i.id,i.color,i.kind,i.arrow,i.dash,i.fs,i.route,i.sw,i.g,i.lk].join()).join('|')+(editing||'')+'|'+alignFor;
  if(key!==ctxKey){ctxKey=key;ctxEl.innerHTML=ctxHtml(its)}
  ctxEl.style.display='flex';const r=sr(union(its)),w=ctxEl.offsetWidth,hh=ctxEl.offsetHeight;
  let x=r.x+r.w/2-w/2,y=r.y-hh-18;if(y<68)y=r.y+r.h+18;if(y+hh>innerHeight-8)y=68;
@@ -545,14 +569,14 @@ const mk={
  frame:(x,y)=>({id:uid(),z:minZ()-1,type:'frame',x,y,w:1,h:1,color:null,text:'Frame '+(S.items.filter(i=>i.type==='frame').length+1)})};
 function moveSet(){const ids=new Set(sel);
  for(const id of sel){const f=byId(id);if(f&&f.type==='frame')for(const i of S.items)if(i.type!=='line'&&i!==f&&inside(i,f))ids.add(i.id)}
- const o=[];for(const id of ids){const i=byId(id);if(!i)continue;o.push(i.type==='line'?{i,a:{...i.a},b:{...i.b}}:{i,x:i.x,y:i.y})}return o}
+ const o=[];for(const id of ids){const i=byId(id);if(!i||i.lk)continue;o.push(i.type==='line'?{i,a:{...i.a},b:{...i.b}}:{i,x:i.x,y:i.y})}return o}
 function shift(o,dx,dy){for(const m of o){if(m.i.type==='line'){if(!m.a.id)m.i.a={x:m.a.x+dx,y:m.a.y+dy};if(!m.b.id)m.i.b={x:m.b.x+dx,y:m.b.y+dy}}else{m.i.x=Math.round(m.x+dx);m.i.y=Math.round(m.y+dy)}}}
-function del(){if(!sel.size)return;const bf=snap(),ids=new Set(sel);S.items=S.items.filter(i=>!ids.has(i.id));prune();sel.clear();commit(bf)}
+function del(){if(!sel.size)return;const bf=snap(),ids=new Set([...sel].filter(id=>{const i=byId(id);return i&&!i.lk}));if(!ids.size){toast('Unlock it first to delete it.');return}S.items=S.items.filter(i=>!ids.has(i.id));prune();sel.clear();commit(bf)}
 function order(dir){if(!sel.size)return;const bf=snap(),its=S.items.filter(i=>sel.has(i.id));let z=dir>0?maxZ():minZ();(dir>0?its:[...its].reverse()).forEach(i=>{z+=dir;i.z=z});commit(bf)}
 function serial(){const ids=new Set(sel);const list=S.items.filter(i=>ids.has(i.id)||(i.type==='line'&&i.a.id&&i.b.id&&ids.has(i.a.id)&&ids.has(i.b.id)));return JSON.stringify(list)}
 function pasteItems(json){let list;try{list=clean(JSON.parse(json))}catch(e){return}if(!list||!list.length)return;
- const bf=snap(),map={},out=[];let z=maxZ();list.forEach(i=>map[i.id]=uid());
- for(const i of list){i.id=map[i.id];i.z=++z;if(i.type==='line'){const fx=q=>q.id?(map[q.id]?{...q,id:map[q.id]}:null):{x:q.x+24,y:q.y+24};const a=fx(i.a),b=fx(i.b);if(!a||!b)continue;i.a=a;i.b=b}else{i.x+=24;i.y+=24}out.push(i)}
+ const bf=snap(),map={},gm={},out=[];let z=maxZ();list.forEach(i=>map[i.id]=uid());
+ for(const i of list){i.id=map[i.id];i.z=++z;if(i.g)i.g=gm[i.g]||(gm[i.g]=uid());if(i.type==='line'){const fx=q=>q.id?(map[q.id]?{...q,id:map[q.id]}:null):{x:q.x+24,y:q.y+24};const a=fx(i.a),b=fx(i.b);if(!a||!b)continue;i.a=a;i.b=b}else{i.x+=24;i.y+=24}out.push(i)}
  S.items.push(...out);sel=new Set(out.map(i=>i.id));clip=JSON.stringify(out);commit(bf)}
 function copySel(){if(!sel.size)return;clip=serial();clipText='expanse:'+clip;try{navigator.clipboard.writeText(clipText).catch(()=>{})}catch(e){}}
 const duplicate=()=>{if(sel.size)pasteItems(serial())};
@@ -567,12 +591,44 @@ ctxEl.addEventListener('click',e=>{const b=e.target.closest('[data-act]');if(!b)
   case'dash':its.forEach(i=>i.dash=!i.dash);break;
   case'route':its.forEach(i=>i.route={curve:'straight',straight:'elbow',elbow:'curve'}[i.route||'curve']);last.route=its[0].route;break;
   case'sw':its.forEach(i=>i.sw={2:4,4:6,6:2}[i.sw]||2);break;
+  case'align':alignFor=its.map(i=>i.id).join();ctxKey='';renderOv();return;
+  case'alignx':alignFor='';ctxKey='';renderOv();return;
+  case'al':alignUnits(v);break;case'dist':distribute(v);break;
+  case'group':group();break;case'ungroup':ungroup();break;case'lock':toggleLock();break;
   case'front':return order(1);case'back':return order(-1);case'dup':return duplicate();case'del':return del();
   case'edit':return startEdit(its[0].id)}
  commit(bf)});
 
+/* ---------- layout: snapping, align, group, lock ---------- */
+let guides=[],alignFor='';
+const grp=id=>{const it=byId(id);return it&&it.g?S.items.filter(i=>i.g===it.g).map(i=>i.id):[id]};
+function snapTargets(skip){const xs=[],ys=[],v=S.view,L=-v.x/v.z,T=-v.y/v.z,W=innerWidth/v.z,H=innerHeight/v.z;
+ for(const i of S.items){if(skip.has(i.id)||i.type==='line'||i.type==='comment')continue;if(i.x>L+W||i.y>T+H||i.x+i.w<L||i.y+i.h<T)continue;
+  xs.push([i.x,i],[i.x+i.w/2,i],[i.x+i.w,i]);ys.push([i.y,i],[i.y+i.h/2,i],[i.y+i.h,i])}return{xs,ys}}
+function nearest(vals,targets){const th=6/S.view.z;let b=null;for(const v of vals)for(const [t,i] of targets){const d=t-v;if(Math.abs(d)<=th&&(!b||Math.abs(d)<Math.abs(b.d)))b={d,t,i}}return b}
+/* snap a box (or just the given edges) to the edges and centres of what is on screen; sets the guides to draw */
+function snapBox(b,skip,ex=[b.x,b.x+b.w/2,b.x+b.w],ey=[b.y,b.y+b.h/2,b.y+b.h]){const T=snapTargets(skip),bx=nearest(ex,T.xs),by=nearest(ey,T.ys);guides=[];
+ const dx=bx?bx.d:0,dy=by?by.d:0,n={x:b.x+dx,y:b.y+dy,w:b.w,h:b.h};
+ if(bx){const i=bx.i,y1=Math.min(n.y,i.y);guides.push({x:bx.t,y:y1,w:0,h:Math.max(n.y+n.h,i.y+i.h)-y1})}
+ if(by){const i=by.i,x1=Math.min(n.x,i.x);guides.push({x:x1,y:by.t,w:Math.max(n.x+n.w,i.x+i.w)-x1,h:0})}
+ return{dx,dy}}
+/* a group, or a lone item, moves as one unit; a frame carries what sits inside it */
+function units(){const its=[...sel].map(byId).filter(i=>i&&i.type!=='line'&&i.type!=='comment'&&!i.lk),m=new Map();
+ for(const i of its){const k=i.g||i.id;if(!m.has(k))m.set(k,[]);m.get(k).push(i)}
+ return[...m.values()].map(list=>{const mv=new Set(list);for(const f of list)if(f.type==='frame')for(const i of S.items)if(i.type!=='line'&&!i.lk&&i!==f&&inside(i,f))mv.add(i);return{b:union(list),mv:[...mv]}})}
+function moveUnits(moves){const done=new Set();for(const [u,dx,dy] of moves)for(const i of u.mv){if(done.has(i))continue;done.add(i);i.x=Math.round(i.x+dx);i.y=Math.round(i.y+dy)}}
+function alignUnits(k){const us=units();if(us.length<2)return;const B=union(us.map(u=>u.b));
+ moveUnits(us.map(u=>{const b=u.b;return[u,k==='al'?B.x-b.x:k==='ac'?B.x+B.w/2-(b.x+b.w/2):k==='ar'?B.x+B.w-(b.x+b.w):0,
+  k==='at'?B.y-b.y:k==='am'?B.y+B.h/2-(b.y+b.h/2):k==='ab'?B.y+B.h-(b.y+b.h):0]}))}
+function distribute(k){const us=units();if(us.length<3)return;const hz=k==='dh',P=hz?'x':'y',D=hz?'w':'h';us.sort((a,b)=>a.b[P]-b.b[P]);
+ const first=us[0].b,last=us[us.length-1].b,total=us.reduce((s,u)=>s+u.b[D],0),gap=(last[P]+last[D]-first[P]-total)/(us.length-1);let c=first[P];
+ moveUnits(us.map(u=>{const d=c-u.b[P];c+=u.b[D]+gap;return[u,hz?d:0,hz?0:d]}))}
+function group(){const its=[...sel].map(byId).filter(Boolean);if(its.length<2)return;const g=uid();its.forEach(i=>i.g=g)}
+function ungroup(){[...sel].map(byId).filter(Boolean).forEach(i=>delete i.g)}
+function toggleLock(){const its=[...sel].map(byId).filter(Boolean);if(!its.length)return;const on=!its.every(i=>i.lk);its.forEach(i=>on?i.lk=true:delete i.lk)}
+
 /* ---------- text editing ---------- */
-function startEdit(id){const it=byId(id);if(!it||!['sticky','text','shape','frame','line'].includes(it.type))return;
+function startEdit(id){const it=byId(id);if(!it||it.lk||!['sticky','text','shape','frame','line'].includes(it.type))return;
  if(editing)finishEdit();setTool('select');sel=new Set([id]);editing=id;edBefore=snap();render();
  const el=it.type==='line'?lbEls.get(id):els.get(id);if(!el){editing=null;return}const t=it.type==='frame'?el.firstChild:el.querySelector('.txt');if(it.type==='line')el.classList.remove('none');
  try{t.contentEditable='plaintext-only'}catch(e){}if(t.contentEditable!=='plaintext-only')t.contentEditable='true';
@@ -607,11 +663,14 @@ stage.addEventListener('pointerdown',e=>{
  if(tool==='select'){
   const one=byId([...sel][0]);
   const le=e.target.closest('[data-le]');
-  if(le&&one&&one.type==='line'){drag={mode:'lend',bf,end:le.dataset.le,it:one};return}
+  if(le&&one&&one.type==='line'&&!one.lk){drag={mode:'lend',bf,end:le.dataset.le,it:one};return}
+  const bx=[...sel].map(byId).filter(i=>i&&i.type!=='line'&&i.type!=='comment');
+  if(hd&&bx.length>1){drag={mode:'mresize',bf,c:hd.dataset.h,ub:union(bx),o:moveSet().map(m=>m.i.type==='line'?m:{...m,w:m.i.w,h:m.i.h,fs:m.i.fs})};return}
   if(hd&&one){drag={mode:'resize',bf,c:hd.dataset.h,o:{...one},it:one};return}
   if(dot&&one){tmp={id:'tmp',type:'line',a:{id:one.id,s:dot.dataset.dot},b:{x:p.x,y:p.y},arrow:'end',dash:false,sw:2,color:null,route:last.route||'curve',text:''};drag={mode:'line',bf,fromDot:true};render();return}
-  if(hit){const id=hit.dataset.id;if(e.shiftKey){sel.has(id)?sel.delete(id):sel.add(id)}else if(!sel.has(id))sel=new Set([id]);
-   if(!sel.has(id)){render();return}drag={mode:'move',bf,p,o:moveSet(),moved:false};render();return}
+  if(hit){const id=hit.dataset.id,gs=grp(id);if(e.shiftKey){const on=sel.has(id);gs.forEach(x=>on?sel.delete(x):sel.add(x))}else if(!sel.has(id))sel=new Set(gs);
+   if(!sel.has(id)){render();return}const o=moveSet();if(!o.length){render();return}
+   drag={mode:'move',bf,p,o,moved:false,ob:union(o.filter(m=>m.i.type!=='line'&&m.i.type!=='comment').map(m=>m.i))};render();return}
   if(!e.shiftKey)sel.clear();drag={mode:'marq',a:p,base:new Set(sel)};marq={x:p.x,y:p.y,w:0,h:0};render();return}
  if(tool==='comment'){const t=hit&&byId(hit.dataset.id);if(t&&t.type==='comment'){setTool('select');sel=new Set([t.id]);render();return}
   sel.clear();draft={x:Math.round(p.x),y:Math.round(p.y)};render();setTimeout(()=>thIn.focus(),0);return}
@@ -634,12 +693,21 @@ stage.addEventListener('pointermove',e=>{
  if(!drag)return;const p=toWorld(e);
  switch(drag.mode){
   case'pan':S.view.x=drag.vx+e.clientX-drag.sx;S.view.y=drag.vy+e.clientY-drag.sy;applyView();break;
-  case'move':{const dx=p.x-drag.p.x,dy=p.y-drag.p.y;if(!drag.moved&&Math.hypot(dx,dy)*S.view.z<3)return;drag.moved=true;shift(drag.o,dx,dy);sendLive(drag.o.map(o=>o.i));render();break}
-  case'resize':resize(drag,p,e.shiftKey);sendLive([drag.it]);render();break;
+  case'move':{let dx=p.x-drag.p.x,dy=p.y-drag.p.y;if(!drag.moved&&Math.hypot(dx,dy)*S.view.z<3)return;drag.moved=true;
+   if(drag.ob&&!e.altKey){const r=snapBox({...drag.ob,x:drag.ob.x+dx,y:drag.ob.y+dy},new Set(drag.o.map(m=>m.i.id)));dx+=r.dx;dy+=r.dy}else guides=[];shift(drag.o,dx,dy);sendLive(drag.o.map(o=>o.i));render();break}
+  case'resize':{resize(drag,p,e.shiftKey);const it=drag.it,c=drag.c;
+   if(!e.altKey&&!e.shiftKey&&(it.type==='shape'||it.type==='frame')){const r=snapBox(it,new Set([it.id]),c.includes('w')?[it.x]:[it.x+it.w],c.includes('n')?[it.y]:[it.y+it.h]);
+    if(c.includes('w')){it.x+=r.dx;it.w-=r.dx}else it.w+=r.dx;if(c.includes('n')){it.y+=r.dy;it.h-=r.dy}else it.h+=r.dy}else guides=[];
+   sendLive([it]);render();break}
+  case'mresize':{const d=drag,u=d.ub,c=d.c,ax=c.includes('w')?u.x+u.w:u.x,ay=c.includes('n')?u.y+u.h:u.y;
+   const k=Math.max(.05,Math.max(Math.abs(p.x-ax)/u.w,Math.abs(p.y-ay)/u.h)),X=v=>Math.round(ax+(v-ax)*k),Y=v=>Math.round(ay+(v-ay)*k);
+   for(const m of d.o){const i=m.i;if(i.type==='line'){if(!m.a.id)i.a={x:X(m.a.x),y:Y(m.a.y)};if(!m.b.id)i.b={x:X(m.b.x),y:Y(m.b.y)};continue}
+    i.x=X(m.x);i.y=Y(m.y);if(i.type==='comment')continue;i.w=Math.max(1,Math.round(m.w*k));i.h=Math.max(1,Math.round(m.h*k));if(m.fs)i.fs=clamp(+(m.fs*k).toFixed(1),6,240)}
+   sendLive(d.o.map(m=>m.i));render();break}
   case'marq':{const a=drag.a;marq={x:Math.min(a.x,p.x),y:Math.min(a.y,p.y),w:Math.abs(p.x-a.x),h:Math.abs(p.y-a.y)};sel=new Set(drag.base);
-   for(const i of S.items){const b=bbox(i);if(!b)continue;const full=b.x>=marq.x&&b.y>=marq.y&&b.x+b.w<=marq.x+marq.w&&b.y+b.h<=marq.y+marq.h,
+   for(const i of S.items){const b=bbox(i);if(!b||i.lk)continue;const full=b.x>=marq.x&&b.y>=marq.y&&b.x+b.w<=marq.x+marq.w&&b.y+b.h<=marq.y+marq.h,
     touch=b.x<marq.x+marq.w&&b.x+b.w>marq.x&&b.y<marq.y+marq.h&&b.y+b.h>marq.y;if(i.type==='frame'||i.type==='line'?full:touch)sel.add(i.id)}
-   render();break}
+   for(const id of [...sel])grp(id).forEach(x=>sel.add(x));render();break}
   case'create':{const it=drag.it,a=drag.a;let w=p.x-a.x,h=p.y-a.y;if(e.shiftKey){const m=Math.max(Math.abs(w),Math.abs(h));w=Math.sign(w||1)*m;h=Math.sign(h||1)*m}
    it.x=Math.round(Math.min(a.x,a.x+w));it.y=Math.round(Math.min(a.y,a.y+h));it.w=Math.max(1,Math.round(Math.abs(w)));it.h=Math.max(1,Math.round(Math.abs(h)));sendLive([it]);render();break}
   case'lend':{const l=drag.it,other=l[drag.end==='a'?'b':'a'];l[drag.end]={x:Math.round(p.x),y:Math.round(p.y)};
@@ -649,10 +717,10 @@ stage.addEventListener('pointermove',e=>{
    hoverT=it&&it.type!=='line'&&it.id!==tmp.a.id?it.id:null;render();break}
   case'pen':{const q=tmp.pts;if(Math.hypot(p.x-q[q.length-2],p.y-q[q.length-1])*S.view.z>2){q.push(+p.x.toFixed(1),+p.y.toFixed(1));renderLinks()}break}
  }});
-function endDrag(cancel){if(!drag)return;const d=drag;drag=null;stage.classList.remove('panning');
+function endDrag(cancel){if(!drag)return;const d=drag;drag=null;guides=[];stage.classList.remove('panning');
  switch(d.mode){
   case'pan':save();renderOv();break;
-  case'move':case'resize':commit(d.bf);break;
+  case'move':case'resize':case'mresize':commit(d.bf);break;
   case'marq':marq=null;render();break;
   case'create':{const it=d.it;if(it.w<10&&it.h<10){const W=it.type==='frame'?800:200,H=it.type==='frame'?560:120;Object.assign(it,{w:W,h:H,x:Math.round(d.a.x-W/2),y:Math.round(d.a.y-H/2)})}
    setTool('select');commit(d.bf);break}
@@ -693,6 +761,8 @@ addEventListener('keydown',e=>{
   if(k==='z'){e.preventDefault();e.shiftKey?redo():undo()}else if(k==='y'){e.preventDefault();redo()}
   else if(k==='d'){e.preventDefault();duplicate()}else if(k==='c')copySel();else if(k==='x'){copySel();del()}
   else if(k==='a'){e.preventDefault();sel=new Set(S.items.map(i=>i.id));render()}
+  else if(k==='g'){e.preventDefault();const bf=snap();e.shiftKey?ungroup():group();commit(bf)}
+  else if(k==='l'&&e.shiftKey){e.preventDefault();const bf=snap();toggleLock();commit(bf)}
   else if(k==='0'){e.preventDefault();zoomTo(innerWidth/2,innerHeight/2,1)}
   else if(k==='='||k==='+'){e.preventDefault();zoomBy(1.25)}else if(k==='-'){e.preventDefault();zoomBy(.8)}
   return}
