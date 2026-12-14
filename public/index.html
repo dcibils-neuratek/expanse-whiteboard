@@ -207,7 +207,9 @@ label.btn input{position:absolute;opacity:0;width:1px;height:1px}
   <button data-m="new" class="mp">New board</button>
   <button data-m="name" class="mp">Change your name</button>
   <button data-m="fit">Fit to content <kbd>Shift+1</kbd></button>
-  <button data-m="data">Export or import board</button>
+  <button data-m="png">Export as PNG <kbd>Ctrl+Shift+E</kbd></button>
+  <button data-m="svg">Export as SVG</button>
+  <button data-m="data">Export or import board data</button>
   <button data-m="keys">Keyboard shortcuts <kbd>?</kbd></button>
   <button data-m="history" class="mp">Restore an earlier version</button>
   <button data-m="tpl">Templates</button>
@@ -775,6 +777,7 @@ addEventListener('keydown',e=>{
   if(k==='z'){e.preventDefault();e.shiftKey?redo():undo()}else if(k==='y'){e.preventDefault();redo()}
   else if(k==='d'){e.preventDefault();duplicate()}else if(k==='c')copySel();else if(k==='x'){copySel();del()}
   else if(k==='a'){e.preventDefault();sel=new Set(S.items.map(i=>i.id));render()}
+  else if(k==='e'&&e.shiftKey){e.preventDefault();exportAs('png')}
   else if(k==='g'){e.preventDefault();const bf=snap();e.shiftKey?ungroup():group();commit(bf)}
   else if(k==='l'&&e.shiftKey){e.preventDefault();const bf=snap();toggleLock();commit(bf)}
   else if(k==='0'){e.preventDefault();zoomTo(innerWidth/2,innerHeight/2,1)}
@@ -816,11 +819,70 @@ $('#menu').addEventListener('click',e=>{const b=e.target.closest('[data-m]');if(
  if(m==='keys')$('#keys').showModal();
  if(m==='clear')$('#cfm').showModal();
  if(m==='tpl')openTemplates();
+ if(m==='png'||m==='svg')exportAs(m);
  if(m==='link')copyLink();
  if(m==='home')location.href='/';
  if(m==='history')openHistory();
  if(m==='new')fetch('/api/boards',{method:'POST',headers:{'content-type':'application/json'},body:'{}'}).then(r=>r.ok?r.json():Promise.reject(r.status)).then(d=>{location.href='/b/'+encodeURIComponent(d.id)},()=>toast('Could not create a board. Try again.'));
  if(m==='name')askName(true)});
+/* ---------- export: a vector SVG built from the board model, rasterised for PNG ---------- */
+const INK='#06222e',mctx=document.createElement('canvas').getContext('2d');
+function wrap(text,font,max){mctx.font=font;const W=t=>mctx.measureText(t).width,out=[];
+ for(const para of String(text).split('\n')){let line='';
+  for(const word of para.split(' ')){const t=line?line+' '+word:word;if(W(t)<=max){line=t;continue}
+   if(line)out.push(line);if(W(word)<=max){line=word;continue}
+   let w='';for(const ch of word){if(W(w+ch)>max&&w){out.push(w);w=''}w+=ch}line=w}
+  out.push(line)}
+ return out}
+function textBlock(ls,x,top,fs,lh,anchor,fill,weight,fam){if(!ls.some(Boolean))return'';
+ return`<text font-family="${esc(fam)}" font-weight="${weight}" font-size="${fs}" fill="${fill}" text-anchor="${anchor}" xml:space="preserve">`+
+  ls.map((l,k)=>`<tspan x="${x}" y="${(top+fs*lh*k+fs*(lh-1)/2+fs*.8).toFixed(1)}">${esc(l)}</tspan>`).join('')+'</text>'}
+function exportItems(){if(!sel.size)return S.items.filter(i=>i.type!=='comment');const ids=new Set(sel);
+ for(const id of sel){const f=byId(id);if(f&&f.type==='frame')for(const i of S.items)if(i.type!=='line'&&inside(i,f))ids.add(i.id)}
+ return S.items.filter(i=>i.type!=='comment'&&(ids.has(i.id)||(i.type==='line'&&i.a.id&&i.b.id&&ids.has(i.a.id)&&ids.has(i.b.id))))}
+const urlToData=u=>u.startsWith('data:')?Promise.resolve(u):fetch(u).then(r=>r.ok?r.blob():Promise.reject()).then(toDataUrl).catch(()=>null);
+/* an SVG drawn as an image cannot load web fonts, so the board's fonts go inside it (latin subset) */
+let fontP=null;
+function fontCss(){return fontP||(fontP=(async()=>{try{const l=document.querySelector('link[rel=stylesheet][href*="fonts.googleapis"]');if(!l)return'';
+ const css=await(await fetch(l.href)).text(),faces=new Map();
+ for(const m of css.matchAll(/\/\*\s*([\w-]+)\s*\*\/\s*@font-face\s*\{([^}]*)\}/g)){if(m[1]!=='latin')continue;const b=m[2],u=(b.match(/url\(([^)]+)\)/)||[])[1],fam=(b.match(/font-family:\s*([^;]+);/)||[])[1],w=+(b.match(/font-weight:\s*(\d+)/)||[])[1];
+  if(!u||!fam||!w)continue;const k=fam+'|'+u;if(!faces.has(k))faces.set(k,{fam,u,ws:[]});faces.get(k).ws.push(w)}
+ let out='';for(const f of faces.values()){const d=await urlToData(f.u);if(d)out+=`@font-face{font-family:${f.fam};font-weight:${Math.min(...f.ws)} ${Math.max(...f.ws)};src:url(${d}) format("woff2")}`}
+ return out}catch(e){return''}})())}
+async function buildSvg(list){const b=union(list);if(!b)return null;const pad=40,top=list.some(i=>i.type==='frame')?36:0;
+ const X=Math.floor(b.x-pad),Y=Math.floor(b.y-pad-top),W=Math.ceil(b.w+pad*2),H=Math.ceil(b.h+pad*2+top),F='Inter, system-ui, sans-serif',G="'Space Grotesk', Inter, sans-serif",imgs=new Map();
+ for(const i of list)if(i.type==='image'&&!imgs.has(i.src))imgs.set(i.src,await urlToData(assetUrl(i.src)));
+ const lines=list.filter(i=>i.type==='line'),used=new Set(lines.map(l=>Math.max(0,LINEC.indexOf(l.color))));
+ let s=`<svg xmlns="http://www.w3.org/2000/svg" width="${W}" height="${H}" viewBox="${X} ${Y} ${W} ${H}"><defs>`+
+  [...used].map(k=>`<marker id="m${k}" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="5" markerHeight="5" orient="auto-start-reverse"><path d="M0,0L10,5L0,10z" fill="${LINEC[k]||INK}"/></marker>`).join('')+
+  `<style><![CDATA[${await fontCss()}]]></style></defs><rect x="${X}" y="${Y}" width="${W}" height="${H}" fill="#ffffff"/>`;
+ for(const f of list.filter(i=>i.type==='frame'))s+=`<rect x="${f.x}" y="${f.y}" width="${f.w}" height="${f.h}" rx="6" fill="${f.color||'#ffffff'}" stroke="${INK}" stroke-opacity=".15"/>`+textBlock(wrap(f.text,`600 16px ${G}`,f.w).slice(0,1),f.x,f.y-28,16,1.25,'start',INK,600,G);
+ for(const i of list){
+  if(i.type==='sticky'){const el=els.get(i.id),words=i.text.split(/\s+/);let fs=parseFloat(el&&el.firstChild.style.fontSize)||20,ls;
+   for(;;){ls=wrap(i.text,`500 ${fs}px ${F}`,i.w-24);if(fs<=7||(!words.some(w=>mctx.measureText(w).width>i.w-24)&&ls.length*fs*1.22<=i.h-24))break;fs-=1}   // shrink like the board does, never split a word
+   const th=ls.length*fs*1.22;
+   s+=`<rect x="${i.x}" y="${i.y}" width="${i.w}" height="${i.h}" rx="2" fill="${i.color}"/>`+textBlock(ls,i.x+i.w/2,i.y+(i.h-th)/2,fs,1.22,'middle','#14212a',500,F)}
+  else if(i.type==='shape'){const ls=wrap(i.text,`500 ${i.fs}px ${F}`,i.w-28),th=ls.length*i.fs*1.25;
+   s+=`<g transform="translate(${i.x},${i.y})">${shapeSvg(i)}</g>`+textBlock(ls,i.x+i.w/2,i.y+(i.h-th)/2,i.fs,1.25,'middle','#14212a',500,F)}
+  else if(i.type==='text')s+=textBlock(wrap(i.text,`500 ${i.fs}px ${G}`,i.w),i.x,i.y,i.fs,1.15,'start',i.color||INK,500,G);
+  else if(i.type==='pen')s+=`<path transform="translate(${i.x},${i.y})" d="${penD(i)}" fill="none" stroke="${i.color||INK}" stroke-width="${i.sw}" stroke-linecap="round" stroke-linejoin="round"/>`;
+  else if(i.type==='image'){const u=imgs.get(i.src);if(u)s+=`<image href="${u}" x="${i.x}" y="${i.y}" width="${i.w}" height="${i.h}" preserveAspectRatio="none"/>`}}
+ for(const l of lines){const e=ends(l);if(!e)continue;const m=`url(#m${Math.max(0,LINEC.indexOf(l.color))})`;
+  s+=`<path d="${linkD(e[0],e[1],l.route)}" fill="none" stroke="${l.color||INK}" stroke-width="${l.sw}" stroke-linecap="round"${l.dash?' stroke-dasharray="8 7"':''}${l.arrow!=='none'?` marker-end="${m}"`:''}${l.arrow==='both'?` marker-start="${m}"`:''}/>`;
+  if(l.text){const p=linkMid(e[0],e[1],l.route),ls=wrap(l.text,`500 14px ${F}`,320),w=Math.max(...ls.map(t=>mctx.measureText(t).width))+14,h=ls.length*14*1.3+4;
+   s+=`<rect x="${p.x-w/2}" y="${p.y-h/2}" width="${w}" height="${h}" rx="5" fill="#ffffff"/>`+textBlock(ls,p.x,p.y-h/2+2,14,1.3,'middle',INK,500,F)}}
+ return{svg:s+'</svg>',W,H}}
+function download(blob,name){const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download=name;document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(a.href),4000);toast('Exported '+name)}
+async function exportAs(kind){if(editing)finishEdit();const list=exportItems();if(!list.length){toast('Nothing to export yet.');return}
+ let r;try{await document.fonts.ready;r=await buildSvg(list)}catch(e){r=null}if(!r){toast('Export failed.');return}
+ const name=((S.title||'').replace(/[^\w\- ]+/g,'').trim().replace(/\s+/g,'-').toLowerCase()||'board')+(sel.size?'-selection':'');
+ if(kind==='svg')return download(new Blob([r.svg],{type:'image/svg+xml'}),name+'.svg');
+ const k=Math.min(2,8192/Math.max(r.W,r.H),Math.sqrt(40e6/(r.W*r.H))),img=new Image(),url=URL.createObjectURL(new Blob([r.svg],{type:'image/svg+xml'}));
+ try{await new Promise((res,rej)=>{img.onload=res;img.onerror=rej;img.src=url});
+  const c=document.createElement('canvas');c.width=Math.max(1,Math.round(r.W*k));c.height=Math.max(1,Math.round(r.H*k));c.getContext('2d').drawImage(img,0,0,c.width,c.height);
+  const blob=await new Promise(res=>c.toBlob(res,'image/png'));if(!blob)throw new Error();download(blob,name+'.png')}
+ catch(e){toast('PNG export failed. Try SVG.')}finally{URL.revokeObjectURL(url)}}
+
 /* ---------- templates ---------- */
 const TB={frame:(x,y,w,h,text,color=null)=>({type:'frame',x,y,w,h,text,color}),
  st:(x,y,text,color=PAL[0],w=200,h=200)=>({type:'sticky',x,y,w,h,text,color}),
