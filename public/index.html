@@ -35,7 +35,8 @@ body{background:var(--bg);color:var(--ink);font:15px/1.4 Inter,system-ui,sans-se
 .shape svg,.pen svg{position:absolute;left:0;top:0;overflow:visible}
 .shape .txt{position:relative}
 .frame{background:var(--panel);border-radius:6px;box-shadow:0 0 0 1px var(--line)}
-.flab{position:absolute;left:0;bottom:100%;margin-bottom:calc(6px*var(--iz,1));font:600 calc(14px*var(--iz,1))/1.25 'Space Grotesk',Inter,sans-serif;white-space:nowrap;color:var(--ink);opacity:.8;outline:none}
+.flab{position:absolute;left:0;bottom:100%;margin-bottom:calc(6px*var(--iz,1));font:600 calc(14px*var(--iz,1))/1.25 'Space Grotesk',Inter,sans-serif;white-space:nowrap;color:var(--ink);opacity:.8;outline:none;max-width:100%;overflow:hidden;text-overflow:ellipsis}
+.flab.editing{max-width:none;overflow:visible}
 #lbls{position:absolute;left:0;top:0;width:0;height:0}
 .llab{position:absolute;left:0;top:0;background:var(--bg);color:var(--ink);font:500 14px/1.3 Inter,sans-serif;padding:2px 7px;border-radius:5px;white-space:pre;max-width:320px;text-align:center}
 .llab:empty,.llab.none{display:none}
@@ -162,6 +163,13 @@ dialog h2{font:600 24px/1.1 'Space Grotesk',Inter,sans-serif;margin:0 0 8px}
 dialog p{margin:0 0 14px;opacity:.8}
 dialog textarea{width:100%;height:220px;font:13px/1.4 ui-monospace,Menlo,monospace;border:1px solid var(--line);border-radius:8px;background:var(--bg);color:var(--ink);padding:10px;resize:vertical;user-select:text}
 .row{display:flex;flex-wrap:wrap;gap:8px;margin-top:14px;justify-content:flex-end}
+#tpl{width:min(760px,calc(100vw - 32px))}
+#tgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(210px,1fr));gap:12px;max-height:62vh;overflow:auto;padding:2px}
+#tgrid button{border:1px solid var(--line);border-radius:10px;background:var(--panel);padding:0;text-align:left;cursor:pointer;overflow:hidden;display:flex;flex-direction:column}
+#tgrid button:hover{border-color:var(--acc);box-shadow:0 0 0 3px #ff2e7e22}
+#tgrid svg{display:block;width:100%;height:120px;background:var(--bg)}
+#tgrid b{display:block;padding:10px 12px 2px;font-size:15px}
+#tgrid span{display:block;padding:0 12px 12px;font-size:13px;opacity:.7;line-height:1.35}
 .btn{height:44px;padding:0 16px;border-radius:9px;border:1px solid var(--line);background:var(--panel);cursor:pointer;font-size:15px;font-weight:500}
 .btn:hover{background:var(--soft)}
 .btn.pri{background:var(--acc);border-color:var(--acc);color:#fff}
@@ -185,7 +193,7 @@ label.btn input{position:absolute;opacity:0;width:1px;height:1px}
   <div id="ov"></div>
   <div id="cur"></div>
 </div>
-<div id="empty"><div><b id="eh">Blank board</b><span id="et">Press N for a sticky note, R for a shape or T for text, or pick a tool on the left. Space-drag pans, Ctrl-scroll zooms.</span><br><button class="btn" id="esample">Start from the sample board</button></div></div>
+<div id="empty"><div><b id="eh">Blank board</b><span id="et">Press N for a sticky note, R for a shape or T for text, or pick a tool on the left. Space-drag pans, Ctrl-scroll zooms.</span><br><button class="btn" id="esample">Browse templates</button></div></div>
 
 <div class="pn" id="top">
   <a id="home" aria-label="All boards" title="All boards" style="display:flex"><svg width="28" height="28" viewBox="0 0 28 28" aria-hidden="true"><rect width="28" height="28" rx="7" fill="#ff2e7e"/><path d="M9 8.5h10M9 14h7M9 19.5h10" stroke="#fff" stroke-width="2.6" stroke-linecap="round"/></svg></a>
@@ -202,7 +210,7 @@ label.btn input{position:absolute;opacity:0;width:1px;height:1px}
   <button data-m="data">Export or import board</button>
   <button data-m="keys">Keyboard shortcuts <kbd>?</kbd></button>
   <button data-m="history" class="mp">Restore an earlier version</button>
-  <button data-m="sample">Load sample board</button>
+  <button data-m="tpl">Templates</button>
   <button data-m="clear">Clear board</button>
 </div>
 <div class="pn" id="follow"><span id="fwho"></span><button class="tb" id="fstop">Stop following</button></div>
@@ -258,6 +266,12 @@ label.btn input{position:absolute;opacity:0;width:1px;height:1px}
   <label class="fld">Or pick a time<input type="datetime-local" id="hwhen"></label>
   <p class="small">Changed your mind afterwards? Restore again to a time just before you restored.</p>
   <div class="row"><button class="btn" type="button" id="hno">Cancel</button><button class="btn pri" id="hyes">Restore board</button></div></form>
+</dialog>
+<dialog id="tpl">
+  <h2>Templates</h2>
+  <p id="tplp">Pick one to add it to the board.</p>
+  <div id="tgrid"></div>
+  <div class="row"><button class="btn" id="tno">Close</button></div>
 </dialog>
 <dialog id="cfm">
   <h2>Clear the whole board?</h2>
@@ -801,16 +815,59 @@ $('#menu').addEventListener('click',e=>{const b=e.target.closest('[data-m]');if(
  if(m==='data'){$('#json').value=JSON.stringify({title:S.title,items:S.items},null,1);$('#dlg').showModal()}
  if(m==='keys')$('#keys').showModal();
  if(m==='clear')$('#cfm').showModal();
- if(m==='sample')loadSample();
+ if(m==='tpl')openTemplates();
  if(m==='link')copyLink();
  if(m==='home')location.href='/';
  if(m==='history')openHistory();
  if(m==='new')fetch('/api/boards',{method:'POST',headers:{'content-type':'application/json'},body:'{}'}).then(r=>r.ok?r.json():Promise.reject(r.status)).then(d=>{location.href='/b/'+encodeURIComponent(d.id)},()=>toast('Could not create a board. Try again.'));
  if(m==='name')askName(true)});
-function loadSample(){const d=sample();
- if(S.items.length){const b=union(S.items),dx=b.x+b.w+240;d.items.forEach(i=>{if(i.type==='line'){if(!i.a.id)i.a.x+=dx;if(!i.b.id)i.b.x+=dx}else i.x+=dx-24});pasteItems(JSON.stringify(d.items));fitView();return}
- const bf=snap();S.items=d.items;if(!mp){S.title=d.title;titleIn.value=S.title}S.sample=!mp;sel.clear();commit(bf);fitView()}
-$('#esample').onclick=loadSample;
+/* ---------- templates ---------- */
+const TB={frame:(x,y,w,h,text,color=null)=>({type:'frame',x,y,w,h,text,color}),
+ st:(x,y,text,color=PAL[0],w=200,h=200)=>({type:'sticky',x,y,w,h,text,color}),
+ tx:(x,y,text,fs=24,w=600,color=null)=>({type:'text',x,y,w,h:Math.round(fs*1.3),fs,text,color}),
+ sh:(x,y,w,h,text,kind='round',color='#ffffff',fs=18)=>({type:'shape',kind,x,y,w,h,text,color,fs}),
+ ln:(a,b,o={})=>({type:'line',a:{id:a.id},b:{id:b.id},arrow:'end',dash:false,sw:2,color:null,route:'curve',text:'',...o})};
+function tplItems(list){const I=list.flat().map(o=>({id:uid(),...o}));const by=new Map(I.map(o=>[o.ref,o]));
+ for(const o of I){if(o.type==='line'){o.a={id:by.get(o.a.id).id};o.b={id:by.get(o.b.id).id}}delete o.ref}return clean(I.sort((a,b)=>(b.type==='frame')-(a.type==='frame')))}
+const R_=(o,ref)=>(o.ref=ref,o);
+const TEMPLATES=[
+ {name:'Retrospective',desc:'Went well, to improve, actions. Run it at the end of every sprint.',build:()=>[
+  TB.tx(0,-120,'Sprint retrospective',48,1200),TB.tx(0,-50,'One sticky per thought. Group them, vote, then agree on three actions.',20,1200,'#8a9aa1'),
+  ...[['Went well','#9be08a',['Shipped the beta on time','Pairing on hard bugs']],['To improve','#ffb35c',['Too many meetings mid-sprint','Flaky CI slowed reviews']],['Action items','#7cc4ff',['Owner and date on every action','Move standup to async']]]
+   .map(([t,c,n],k)=>[TB.frame(k*600,0,560,720,t),...n.map((x,j)=>TB.st(k*600+40+j*260,60,x,c,220,220))])]},
+ {name:'Kanban board',desc:'Backlog to done. Drag cards across columns as work moves.',build:()=>[
+  ...[['Backlog',PAL[0],['Research competitor onboarding','Draft pricing page copy','Interview 5 churned users']],['To do',PAL[4],['Set up analytics events']],['In progress',PAL[1],['Redesign signup form']],['Done',PAL[6],['Ship v1 landing page']]]
+   .map(([t,c,n],k)=>[TB.frame(k*400,0,360,820,t),...n.map((x,j)=>TB.st(k*400+30,50+j*160,x,c,300,130))])]},
+ {name:'SWOT analysis',desc:'Strengths, weaknesses, opportunities and threats in a 2×2.',build:()=>[
+  TB.tx(0,-110,'SWOT analysis',48,1200),
+  ...[['Strengths','#9be08a','What do we do better than anyone?'],['Weaknesses','#ff8fb8','Where do we lose deals or time?'],['Opportunities','#7cc4ff','What is changing in our favour?'],['Threats','#ffb35c','What could hurt us in the next year?']]
+   .map(([t,c,q],k)=>{const x=(k%2)*660,y=Math.floor(k/2)*520;return[TB.frame(x,y,620,460,t),TB.tx(x+30,y+30,q,20,560,'#8a9aa1'),TB.st(x+30,y+90,'',c,180,180)]})]},
+ {name:'User journey',desc:'Stages across, what people do, think and feel down the side.',build:()=>{const x0=230,cw=300,rows=['Doing','Thinking','Feeling','Pain points','Opportunities'],
+   stages=['Discover','Sign up','First value','Habit','Renew'].map((t,k)=>R_(TB.sh(x0+k*cw,0,240,90,t,'round',k?'#ffffff':'#ffe45c',20),'s'+k));
+   return[TB.frame(-40,-60,x0+stages.length*cw+20,140+rows.length*190+40,'User journey'),...stages,...stages.slice(1).map((s2,k)=>TB.ln({id:stages[k].ref},{id:s2.ref},{route:'straight'})),
+    ...rows.map((r,k)=>[TB.tx(0,170+k*190,r,22,200),TB.st(x0+20,140+k*190,['What are they doing?','What are they asking themselves?','How do they feel here?','What gets in the way?','How could we help?'][k],[PAL[0],PAL[4],PAL[2],PAL[1],PAL[6]][k],200,150)])]}},
+ {name:'Mind map',desc:'One idea in the middle, branches around it. Good for kickoff brainstorms.',build:()=>{const c=R_(TB.sh(0,0,260,140,'Central idea','ellipse','#ffe45c',24),'c');
+   const br=['Users','Problems','Ideas','Risks','Metrics','Next steps'].map((t,k)=>{const a=k/6*Math.PI*2-Math.PI/2;return R_(TB.sh(Math.round(130+Math.cos(a)*420-100),Math.round(70+Math.sin(a)*300-45),200,90,t),'b'+k)});
+   return[c,...br,...br.map((b,k)=>TB.ln({id:'c'},{id:b.ref},{color:LINEC[1+k%6],sw:4,arrow:'none'}))]}},
+ {name:'Launch plan workshop',desc:'The sample board: ideas, a launch flow and an annotated funnel.',items:()=>sample().items}];
+const tplList=t=>t.items?t.items():tplItems(t.build());
+function thumb(items){const b=union(items.filter(i=>i.type!=='line'));if(!b)return'';const pad=Math.max(b.w,b.h)*.06;
+ let h=`<svg viewBox="${b.x-pad} ${b.y-pad} ${b.w+pad*2} ${b.h+pad*2}" preserveAspectRatio="xMidYMid meet" aria-hidden="true">`;
+ for(const i of items){if(i.type==='frame')h+=`<rect x="${i.x}" y="${i.y}" width="${i.w}" height="${i.h}" rx="8" fill="${HEX.test(i.color)?i.color:'#fff'}" stroke="#06222e22" stroke-width="${b.w/200}"/>`;
+  else if(i.type==='sticky')h+=`<rect x="${i.x}" y="${i.y}" width="${i.w}" height="${i.h}" fill="${i.color}"/>`;
+  else if(i.type==='shape')h+=i.kind==='ellipse'?`<ellipse cx="${i.x+i.w/2}" cy="${i.y+i.h/2}" rx="${i.w/2}" ry="${i.h/2}" fill="${i.color}" stroke="#06222e" stroke-width="${b.w/300}"/>`:`<rect x="${i.x}" y="${i.y}" width="${i.w}" height="${i.h}" rx="${i.kind==='round'?i.h/5:2}" fill="${i.color}" stroke="#06222e" stroke-width="${b.w/300}"/>`;
+  else if(i.type==='text')h+=`<rect x="${i.x}" y="${i.y+i.h*.2}" width="${Math.min(i.w,i.text.length*i.fs*.5)}" height="${i.h*.6}" rx="${i.h*.2}" fill="#06222e" opacity=".55"/>`}
+ return h+'</svg>'}
+function openTemplates(){$('#tplp').textContent=S.items.length?'Pick one to add it next to what is already on the board.':'Pick one to start this board.';
+ $('#tgrid').innerHTML=TEMPLATES.map((t,k)=>`<button type="button" data-tpl="${k}">${thumb(tplList(t))}<b>${esc(t.name)}</b><span>${esc(t.desc)}</span></button>`).join('');$('#tpl').showModal()}
+$('#tgrid').addEventListener('click',e=>{const b=e.target.closest('[data-tpl]');if(!b)return;$('#tpl').close();insertTemplate(tplList(TEMPLATES[+b.dataset.tpl]))});
+$('#tno').onclick=()=>$('#tpl').close();
+function insertTemplate(items){
+ if(S.items.length){const b=union(S.items),t=union(items),dx=b.x+b.w+240-t.x,dy=b.y-t.y;
+  items.forEach(i=>{if(i.type==='line'){if(!i.a.id){i.a.x+=dx;i.a.y+=dy}if(!i.b.id){i.b.x+=dx;i.b.y+=dy}}else{i.x+=dx-24;i.y+=dy-24}});pasteItems(JSON.stringify(items));fitView([...sel].map(byId).filter(Boolean));return}
+ const bf=snap();let z=0;items.forEach(i=>i.z=++z);S.items=items;S.sample=false;sel.clear();commit(bf);fitView()}
+function loadSample(){insertTemplate(sample().items)}
+$('#esample').onclick=openTemplates;
 function copyLink(){const u=location.href;try{navigator.clipboard.writeText(u).then(()=>toast('Invite link copied. Anyone with it can edit.'),()=>toast(u))}catch(e){toast(u)}}
 $('#cno').onclick=()=>$('#cfm').close();
 $('#cfmt').textContent=mp?'Everything on the canvas is removed for everyone on this board. You can still undo it.':'Everything on the canvas is removed. You can still undo it.';
