@@ -225,6 +225,7 @@ export class Board extends DurableObject {
       t: "init", you: pub(me), title: this.title, items: [...this.items.values()], peers: others,
       vote: votePublic(vote, ballots), mine: vote ? ballots[vk] || [] : [],
       timer: (await this.ctx.storage.get("timer")) || null, now: Date.now(),
+      pres: await this.presState(server),
     }));
     this.broadcast({ t: "join", peer: pub(me) }, server);
     await this.touch();
@@ -301,6 +302,15 @@ export class Board extends DurableObject {
       case "timer":
         await this.onTimer(me, m);
         return;
+      case "pres":
+        await this.onPres(me, m);
+        return;
+      case "summon": { // bring everyone to my view: a one-off nudge, not stored
+        const v = m.v;
+        if (!Array.isArray(v) || v.length !== 4 || !v.every(Number.isFinite) || v[2] <= 0 || v[3] <= 0) return;
+        this.broadcast({ t: "summon", id: me.id, by: this.who(me), v: v.map((n) => Math.round(n)) }, ws);
+        return;
+      }
       case "ping":
         ws.send(json({ t: "pong" }));
         return;
@@ -373,6 +383,39 @@ export class Board extends DurableObject {
     this.sendVote(vote, ballots);
   }
 
+  who(me) { return (me.p && typeof me.p.n === "string" && me.p.n.trim().slice(0, 40)) || me.email || "Someone"; }
+
+  /** The presentation, if its presenter is still connected. A stale one (presenter gone without a close event) is dropped. */
+  async presState(except) {
+    const pr = (await this.ctx.storage.get("pres")) || null;
+    if (!pr) return null;
+    const live = this.ctx.getWebSockets().some((w) => w !== except && w.deserializeAttachment()?.id === pr.peer);
+    if (live) return pr;
+    await this.ctx.storage.delete("pres");
+    return null;
+  }
+
+  /** Present to everyone: one presenter at a time; followers fit the current frame on their own screen. */
+  async onPres(me, m) {
+    let pr = await this.presState();
+    const frame = typeof m.frame === "string" && this.items.get(m.frame)?.type === "frame" ? m.frame : null;
+    switch (m.op) {
+      case "start": pr = { peer: me.id, by: this.who(me), color: me.color, frame, at: Date.now() }; break; // taking over is allowed
+      case "goto": if (!pr || pr.peer !== me.id) return; pr = { ...pr, frame }; break;
+      case "stop": if (!pr || (pr.peer !== me.id && !m.force)) return; pr = null; break;
+      default: return;
+    }
+    if (pr) await this.ctx.storage.put("pres", pr); else await this.ctx.storage.delete("pres");
+    this.broadcast({ t: "pres", pres: pr });
+  }
+
+  async endPresIfPresenter(me) {
+    const pr = (await this.ctx.storage.get("pres")) || null;
+    if (!me || !pr || pr.peer !== me.id) return;
+    await this.ctx.storage.delete("pres");
+    this.broadcast({ t: "pres", pres: null });
+  }
+
   async onTimer(me, m) {
     const now = Date.now(), by = me.email || (me.p && typeof me.p.n === "string" && me.p.n.slice(0, 40)) || "Someone";
     let t = (await this.ctx.storage.get("timer")) || null;
@@ -398,6 +441,7 @@ export class Board extends DurableObject {
   async webSocketClose(ws, code) {
     const me = ws.deserializeAttachment();
     if (me) this.broadcast({ t: "leave", id: me.id }, ws);
+    await this.endPresIfPresenter(me);
     try { ws.close(code === 1005 ? 1000 : code, "bye"); } catch {}
     await this.touch();
   }
@@ -405,6 +449,7 @@ export class Board extends DurableObject {
   async webSocketError(ws) {
     const me = ws.deserializeAttachment();
     if (me) this.broadcast({ t: "leave", id: me.id }, ws);
+    await this.endPresIfPresenter(me);
   }
 
   /* ---- called by the Worker ---- */

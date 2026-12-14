@@ -262,3 +262,78 @@ test("voting session and shared timer", async ({ browser }) => {
   await a.reload();
   await expect(a.locator("#fac .clock")).toHaveText(/^[12]:\d\d$/);
 });
+
+test("presentation: frames as slides, present to everyone, bring everyone here", async ({ browser }) => {
+  const url = board("present");
+  const a = await person(browser, "Diego", errors), b = await person(browser, "Ana", errors);
+  await open(a, url);
+  await open(b, url);
+  const frame = async (x1, y1, x2, y2) => {
+    await a.keyboard.press("f");
+    await a.mouse.move(x1, y1);
+    await a.mouse.down();
+    await a.mouse.move(x2, y2, { steps: 5 });
+    await a.mouse.up();
+    await a.keyboard.press("Escape");
+  };
+  // Reading order is rows, then left to right, whatever order the frames were drawn in.
+  await frame(300, 420, 600, 620);
+  await frame(550, 160, 850, 360);
+  await frame(150, 150, 450, 350);
+  await expect(b.locator(".it.frame")).toHaveCount(3);
+  const bar = (p) => p.locator("#pbar");
+  const presenting = (p) => p.evaluate(() => document.body.classList.contains("presenting"));
+
+  // Presenting alone does not move anyone else.
+  await a.keyboard.press("Shift+P");
+  await expect(bar(a)).toContainText("1 / 3");
+  await expect(bar(a)).toContainText("Frame 3"); // top-left frame was drawn third
+  await a.keyboard.press("ArrowRight");
+  await expect(bar(a)).toContainText("2 / 3");
+  expect(await presenting(b)).toBe(false);
+
+  // Present to everyone: B follows slide changes, can leave, rejoin, and rejoins after a reload.
+  await a.click("#pbar [data-p=all]");
+  await expect(bar(b)).toContainText("Following Diego");
+  await expect(bar(b)).toContainText("2 / 3");
+  await a.keyboard.press("ArrowRight");
+  await expect(bar(b)).toContainText("3 / 3");
+  await b.mouse.move(400, 300);
+  await b.mouse.wheel(0, 200);
+  await expect(bar(b)).toContainText("Rejoin");
+  expect(await presenting(b)).toBe(false);
+  await b.click("#pbar [data-p=join]");
+  await expect(bar(b)).toContainText("3 / 3");
+  await b.reload();
+  await expect(bar(b)).toContainText("Following Diego");
+  await expect(bar(b)).toContainText("3 / 3");
+
+  // Ending it releases everyone.
+  await a.keyboard.press("Escape");
+  await expect(bar(b)).toBeHidden();
+  expect(await presenting(b)).toBe(false);
+
+  // Bring everyone to me: B's view centres on what A is looking at.
+  await a.mouse.move(640, 400);
+  await a.keyboard.down("Control");
+  await a.mouse.wheel(0, -300);
+  await a.keyboard.up("Control");
+  await a.click("#mbtn");
+  await a.click("[data-m=summon]");
+  await expect(b.locator("#toast")).toContainText("Diego brought everyone to their view");
+  const centre = (p) => p.evaluate(() => {
+    const t = getComputedStyle(document.querySelector("#world")).transform.match(/-?[\d.]+/g).map(Number);
+    return [(innerWidth / 2 - t[4]) / t[0], (innerHeight / 2 - t[5]) / t[0]];
+  });
+  await b.waitForTimeout(600);
+  const [ca, cb] = [await centre(a), await centre(b)];
+  expect(Math.abs(ca[0] - cb[0])).toBeLessThan(5);
+  expect(Math.abs(ca[1] - cb[1])).toBeLessThan(5);
+
+  // If the presenter drops off, the presentation ends for everyone.
+  await a.keyboard.press("Shift+P");
+  await a.click("#pbar [data-p=all]");
+  await expect(bar(b)).toContainText("Following Diego");
+  await a.context().close();
+  await expect(bar(b)).toBeHidden();
+});

@@ -154,6 +154,15 @@ button:focus-visible,input:focus-visible,textarea:focus-visible{outline:2px soli
 #fac{position:fixed;left:50%;bottom:16px;transform:translateX(-50%);z-index:7;display:none;width:max-content;align-items:center;gap:4px;padding:4px 4px 4px 12px;font-size:14px;max-width:calc(100vw - 24px);flex-wrap:wrap;justify-content:center}
 @media (max-width:640px){#fac{bottom:132px}}
 body.fac-on #hint{display:none}
+#pbar{position:fixed;left:50%;bottom:16px;transform:translateX(-50%);width:max-content;max-width:calc(100vw - 24px);z-index:8;display:none;align-items:center;gap:2px;padding:4px;font-size:14px;flex-wrap:wrap;justify-content:center}
+#pbar .st{padding:0 10px;white-space:nowrap;max-width:40vw;overflow:hidden;text-overflow:ellipsis}
+#pbar .n{font-variant-numeric:tabular-nums;font-weight:600;padding:0 6px}
+#pbar .live{display:inline-block;width:8px;height:8px;border-radius:4px;background:var(--acc);margin-right:6px;animation:blink 1.6s steps(2) infinite}
+#pbar .sep{width:1px;height:24px;background:var(--line);margin:0 6px}
+body.presenting #top,body.presenting #acts,body.presenting #bar,body.presenting #ctx,body.presenting #mmw,body.presenting #zm,body.presenting #hint,body.presenting #menu,body.presenting #thread,body.presenting #clist,body.presenting #follow,body.presenting .it.comment,body.presenting #ov{display:none!important}
+body.presenting #fac{bottom:auto;top:16px}
+body.presenting #facList{display:none!important}
+body.presenting #stage{cursor:default}
 #fac .part{display:flex;align-items:center;gap:2px}
 #fac .part+.part{border-left:1px solid var(--line);margin-left:6px;padding-left:10px}
 #fac .clock{font:600 20px/1 'Space Grotesk',Inter,sans-serif;font-variant-numeric:tabular-nums;min-width:62px;text-align:center;padding:0 4px}
@@ -239,6 +248,8 @@ label.btn input{position:absolute;opacity:0;width:1px;height:1px}
   <button data-m="new" class="mp">New board</button>
   <button data-m="name" class="mp">Change your name</button>
   <button data-m="fit">Fit to content <kbd>Shift+1</kbd></button>
+  <button data-m="present">Present frames as slides <kbd>Shift+P</kbd></button>
+  <button data-m="summon" class="mp">Bring everyone to me</button>
   <button data-m="png">Export as PNG <kbd>Ctrl+Shift+E</kbd></button>
   <button data-m="svg">Export as SVG</button>
   <button data-m="data">Export or import board data</button>
@@ -250,6 +261,7 @@ label.btn input{position:absolute;opacity:0;width:1px;height:1px}
 <div class="pn" id="follow"><span id="fwho"></span><button class="tb" id="fstop">Stop following</button></div>
 <div class="pn" id="acts">
   <div id="people" aria-label="People on this board"></div>
+  <button class="ib" id="pbtn" title="Present frames as slides (Shift+P)" aria-label="Present"><svg class="ic" viewBox="0 0 24 24"><path d="M3 4h18M4 4v11h16V4M12 15v4M8 21l4-2 4 2M10 7.5v5l4-2.5z"/></svg></button>
   <button class="ib mp" id="tbtn" title="Timer" aria-label="Timer"><svg class="ic" viewBox="0 0 24 24"><path d="M12 21a8 8 0 1 0 0-16 8 8 0 0 0 0 16zM12 9v4l2.5 2.5M9.5 2.5h5"/></svg></button>
   <button class="ib mp" id="vbtn" title="Vote" aria-label="Vote"><svg class="ic" viewBox="0 0 24 24"><path d="M4 12.5l5 5L20 6.5"/></svg></button>
   <button class="ib" id="cbtn" title="Comments" aria-label="Comments"><svg class="ic" viewBox="0 0 24 24"><path d="M4 5h16v11H10l-5 4v-4H4z"/></svg><b id="ccount"></b></button>
@@ -303,6 +315,7 @@ label.btn input{position:absolute;opacity:0;width:1px;height:1px}
   <p class="small">Changed your mind afterwards? Restore again to a time just before you restored.</p>
   <div class="row"><button class="btn" type="button" id="hno">Cancel</button><button class="btn pri" id="hyes">Restore board</button></div></form>
 </dialog>
+<div class="pn" id="pbar" role="toolbar" aria-label="Presentation"></div>
 <div class="pn" id="fac" role="status" aria-live="polite"></div>
 <div class="pn" id="facList" aria-label="Vote results"></div>
 <dialog id="dVote"><form id="fVote">
@@ -876,6 +889,8 @@ $('#mbtn').onclick=e=>{e.stopPropagation();$('#menu').classList.toggle('open')};
 addEventListener('click',e=>{if(!e.target.closest('#menu,#mbtn'))$('#menu').classList.remove('open')});
 $('#menu').addEventListener('click',e=>{const b=e.target.closest('[data-m]');if(!b)return;$('#menu').classList.remove('open');const m=b.dataset.m;
  if(m==='fit')fitView();
+ if(m==='present')startPresenting(false);
+ if(m==='summon')summon();
  if(m==='data'){$('#json').value=JSON.stringify({title:S.title,items:S.items},null,1);$('#dlg').showModal()}
  if(m==='keys')$('#keys').showModal();
  if(m==='clear')$('#cfm').showModal();
@@ -1003,7 +1018,7 @@ function loadJSON(txt){let d;try{d=JSON.parse(txt)}catch(e){toast('That is not v
  const bf=snap();S.items=b.items;if(!Array.isArray(d)&&d.title){S.title=b.title;titleIn.value=S.title}S.sample=false;sel.clear();commit(bf);fitView();$('#dlg').close();toast(`Loaded ${b.items.length} items`)}
 $('#jload').onclick=()=>loadJSON($('#json').value);
 $('#file').onchange=e=>{const f=e.target.files[0];if(!f)return;f.text().then(t=>{$('#json').value=t;loadJSON(t)});e.target.value=''};
-addEventListener('resize',()=>{renderOv();drawMM()});
+addEventListener('resize',()=>{renderOv();drawMM();if(slideId())showSlide(slideId(),false)});
 
 /* ---------- facilitation: votes and timer ---------- */
 let vote=null,myVotes=[],vScope=null,timer=null,skew=0,tickT=0,chimed='';
@@ -1070,6 +1085,93 @@ $('#tbtn').onclick=()=>{$('#tPresets').innerHTML=[1,2,3,5,10,15].map(m=>`<button
 $('#tPresets').addEventListener('click',e=>{const b=e.target.closest('[data-tm]');if(!b)return;send({t:'timer',op:'start',ms:+b.dataset.tm*60000});$('#dTimer').close()});
 $('#tNo').onclick=()=>$('#dTimer').close();
 $('#fTimer').onsubmit=e=>{e.preventDefault();const m=+$('#tMin').value;if(!(m>0)){toast('Enter a number of minutes.');return}send({t:'timer',op:'start',ms:Math.round(m*60000)});$('#dTimer').close()};
+
+/* ---------- presentation: frames as slides, present to everyone, bring everyone here ---------- */
+// slide = a frame, in reading order (rows top to bottom, then left to right)
+let myPres=null,       // my own presentation: {i, all}, all = presenting to everyone
+    remote=null,     // someone else's presentation, from the server
+    tracking=false,  // whether I follow that presentation
+    viewAnim=0,refitQ=0,animEnd=0;
+const pbar=$('#pbar');
+function slides(){const f=S.items.filter(i=>i.type==='frame').sort((a,b)=>a.y-b.y||a.x-b.x),rows=[];
+ for(const it of f){const r=rows.find(r=>Math.abs(r.y-it.y)<Math.min(r.h,it.h)/2);r?r.list.push(it):rows.push({y:it.y,h:it.h,list:[it]})}
+ return rows.flatMap(r=>r.list.sort((a,b)=>a.x-b.x))}
+function slideId(){if(myPres){const l=slides();return l.length?l[clamp(myPres.i,0,l.length-1)].id:null}return remote&&tracking?remote.frame:null}
+function animTo(v,ms=380){cancelAnimationFrame(viewAnim);animEnd=performance.now()+(ms||0);const a={...S.view},t0=performance.now();
+ if(!ms||matchMedia('(prefers-reduced-motion:reduce)').matches){S.view=v;applyView();return}
+ const step=t=>{const k=Math.min(1,(t-t0)/ms),e=1-Math.pow(1-k,3);
+  // interpolate in log space for zoom so the move feels even
+  const z=Math.exp(Math.log(a.z)+(Math.log(v.z)-Math.log(a.z))*e),cx=lerp((innerWidth/2-a.x)/a.z,(innerWidth/2-v.x)/v.z,e),cy=lerp((innerHeight/2-a.y)/a.z,(innerHeight/2-v.y)/v.z,e);
+  S.view={x:innerWidth/2-cx*z,y:innerHeight/2-cy*z,z};applyView();if(k<1)viewAnim=requestAnimationFrame(step)};
+ viewAnim=requestAnimationFrame(step)}
+const lerp=(a,b,t)=>a+(b-a)*t;
+function viewFor(b,top,bottom){const pad=Math.min(innerWidth,innerHeight)*.03,w=innerWidth-2*pad,h=innerHeight-top-bottom-2*pad;
+ const z=clamp(Math.min(w/Math.max(b.w,1),h/Math.max(b.h,1)),ZMIN,ZMAX);
+ return{x:pad+(w-b.w*z)/2-b.x*z,y:top+pad+(h-b.h*z)/2-b.y*z,z}}
+function showSlide(id,anim=true){const f=byId(id);if(!f)return;animTo(viewFor(f,0,64),anim?380:0)}
+function presChrome(){const on=!!myPres||(!!remote&&tracking);document.body.classList.toggle('presenting',on);
+ if(on){sel.clear();editing=null;if(document.activeElement&&document.activeElement.blur)document.activeElement.blur()}
+ renderPbar();render()}
+function renderPbar(){let h='';const l=slides(),nm=r=>esc(String(r.by||'Someone').split('@')[0]);
+ const pos=id=>{const k=l.findIndex(f=>f.id===id);return k<0?'':`<span class="n">${k+1} / ${l.length}</span>`};
+ const title=id=>{const f=byId(id);return f?`<span class="st">${esc((f.text||'').trim()||'Untitled frame')}</span>`:''};
+ if(myPres){const id=slideId();
+  h=`<button class="ib" data-p="prev" title="Previous (Left arrow)" aria-label="Previous slide"${myPres.i<=0?' disabled':''}><svg class="ic" viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7"/></svg></button>${pos(id)}<button class="ib" data-p="next" title="Next (Right arrow)" aria-label="Next slide"${myPres.i>=l.length-1?' disabled':''}><svg class="ic" viewBox="0 0 24 24"><path d="M9 5l7 7-7 7"/></svg></button>${title(id)}<span class="sep"></span>`+
+   (mp?(myPres.all?`<span class="st"><i class="live"></i>Everyone is following</span><button class="tb" data-p="solo">Stop presenting to everyone</button>`:`<button class="tb" data-p="all">Present to everyone</button>`):'')+
+   `<button class="tb" data-p="exit" title="Esc">Exit</button>`}
+ else if(remote){h=tracking?`<span class="st"><i class="live"></i>Following ${nm(remote)}</span>${pos(remote.frame)}${title(remote.frame)}<span class="sep"></span><button class="tb" data-p="leave" title="Esc">Leave</button>`
+   :`<span class="st"><i class="live"></i>${nm(remote)} is presenting</span><button class="tb" data-p="join">Rejoin</button>`;
+  if(tracking&&me&&remote.peer!==me.id)h+=`<button class="tb" data-p="end" title="End the presentation for everyone">End for all</button>`}
+ if(pbar._h!==h){pbar._h=h;pbar.innerHTML=h}pbar.style.display=h?'flex':'none'}
+function startPresenting(all,at){const l=slides();if(!l.length){toast('Add a frame (F) for each slide first.');return}
+ if(remote&&tracking&&!all){tracking=false}
+ let i=0;if(at!=null)i=Math.max(0,l.findIndex(f=>f.id===at));
+ else{const s=[...sel].map(byId).find(i=>i&&i.type==='frame');if(s)i=l.indexOf(s);
+  else{const c={x:(innerWidth/2-S.view.x)/S.view.z,y:(innerHeight/2-S.view.y)/S.view.z},k=l.findIndex(f=>c.x>=f.x&&c.x<=f.x+f.w&&c.y>=f.y&&c.y<=f.y+f.h);if(k>=0)i=k}}
+ myPres={i,all:false};presChrome();showSlide(slideId());if(all)presentAll(true);else if(!mp||!remote)toast('Arrow keys move between slides. Esc to exit.')}
+function presentAll(on){if(!myPres)return;myPres.all=on&&mp;send({t:'pres',op:on?'start':'stop',frame:slideId()});renderPbar()}
+function go(d){if(!myPres)return;const l=slides();if(!l.length)return stopPresenting();const i=clamp(myPres.i+d,0,l.length-1);if(i===myPres.i&&d)return;myPres.i=i;
+ showSlide(slideId());if(myPres.all)send({t:'pres',op:'goto',frame:slideId()});renderPbar()}
+function stopPresenting(){if(!myPres)return;if(myPres.all)send({t:'pres',op:'stop'});myPres=null;presChrome()}
+function setPres(pr,fromInit){const was=remote;remote=pr&&typeof pr==='object'&&me&&pr.peer!==me.id?pr:null;
+ if(pr&&me&&pr.peer===me.id&&!myPres){send({t:'pres',op:'stop'})}   // a presentation of myPres that I no longer run
+ if(myPres&&myPres.all&&!pr&&fromInit){send({t:'pres',op:'start',frame:slideId()})}   // reconnected while presenting: carry on
+ else if(myPres&&myPres.all&&remote){myPres=null;toast(`${String(remote.by).split('@')[0]} took over the presentation.`)}
+ if(remote&&(!was||was.peer!==remote.peer)){tracking=!myPres;if(!myPres)toast(`${String(remote.by).split('@')[0]} is presenting. You are following along.`)}
+ else if(!remote&&was){tracking=false;toast('The presentation has ended.')}
+ presChrome();if(remote&&tracking&&remote.frame)showSlide(remote.frame,!fromInit)}
+pbar.addEventListener('click',e=>{const b=e.target.closest('[data-p]');if(!b)return;const f=b.dataset.p;
+ if(f==='prev')go(-1);else if(f==='next')go(1);else if(f==='exit')stopPresenting();else if(f==='all')presentAll(true);else if(f==='solo')presentAll(false);
+ else if(f==='leave'){tracking=false;presChrome()}else if(f==='join'){tracking=true;presChrome();if(remote.frame)showSlide(remote.frame)}
+ else if(f==='end'){send({t:'pres',op:'stop',force:true})}});
+for(const ev of ['pointerdown','wheel'])pbar.addEventListener(ev,e=>e.stopPropagation());
+$('#pbtn').onclick=()=>myPres?stopPresenting():startPresenting(false);
+// While presenting, the canvas is a slide: keys move between slides, and a click or wheel is not an edit.
+// A follower who pans or zooms leaves the presentation; the bar offers Rejoin.
+addEventListener('keydown',e=>{
+ if(e.target.closest&&e.target.closest('input,textarea,dialog,.editing'))return;
+ if(!myPres&&!(remote&&tracking)){if(e.key==='P'&&e.shiftKey&&!e.ctrlKey&&!e.metaKey&&!e.altKey){e.preventDefault();e.stopImmediatePropagation();startPresenting(false)}return}
+ const k=e.key;e.stopImmediatePropagation();
+ if(k==='Escape'){e.preventDefault();if(myPres)stopPresenting();else{tracking=false;presChrome()}return}
+ if(!myPres)return;
+ if(['ArrowRight','ArrowDown','PageDown',' ','Enter'].includes(k)){e.preventDefault();go(1)}
+ else if(['ArrowLeft','ArrowUp','PageUp','Backspace'].includes(k)){e.preventDefault();go(-1)}
+ else if(k==='Home'){e.preventDefault();go(-1e9)}else if(k==='End'){e.preventDefault();go(1e9)}},true);
+for(const ev of ['pointerdown','wheel','dblclick'])stage.addEventListener(ev,e=>{if(!document.body.classList.contains('presenting'))return;
+ if(e.target.closest&&e.target.closest('#fac,#pbar'))return;e.preventDefault();e.stopImmediatePropagation();
+ if(!myPres&&ev!=='dblclick'){tracking=false;presChrome()}
+ else if(myPres&&ev==='pointerdown'&&e.button===0)go(e.shiftKey?-1:1)},{capture:true,passive:false});
+// frames edited, moved or deleted mid-presentation: keep the slide framed, and the counter right
+function presRefit(){if(!document.body.classList.contains('presenting')&&!remote)return;cancelAnimationFrame(refitQ);refitQ=requestAnimationFrame(()=>{
+ if(myPres){const l=slides();if(!l.length){stopPresenting();return}myPres.i=clamp(myPres.i,0,l.length-1)}
+ const id=slideId();if(id&&!viewAnimating())showSlide(id,false);renderPbar()})}
+const viewAnimating=()=>performance.now()<animEnd;
+/* bring everyone to me: send my visible world rectangle; each person fits it to their own screen */
+function summon(){const v=S.view;send({t:'summon',v:[-v.x/v.z,-v.y/v.z,innerWidth/v.z,innerHeight/v.z]});toast('Brought everyone to your view.')}
+function onSummon(m){const v=m.v;if(!Array.isArray(v)||v.length!==4||!v.every(Number.isFinite))return;if(myPres)return;
+ if(following)stopFollow();if(remote&&tracking){tracking=false;presChrome()}
+ const z=clamp(Math.min(innerWidth/v[2],innerHeight/v[3]),ZMIN,ZMAX);
+ animTo({x:innerWidth/2-(v[0]+v[2]/2)*z,y:innerHeight/2-(v[1]+v[3]/2)*z,z},450);toast(`${String(m.by||'Someone').split('@')[0]} brought everyone to their view.`)}
 
 /* ---------- comments ---------- */
 let draft=null,showRes=false,thKey='';
@@ -1158,7 +1260,7 @@ function restoreLive(pid){const ids=live.get(pid);live.delete(pid);if(!ids)retur
 function setTitleLocal(t){S.title=t;if(document.activeElement!==titleIn)titleIn.value=t;document.title=(t||'Untitled board')+' – Expanse'}
 function onMsg(m){
  switch(m.t){
- case'init':{setVote(m.vote,m.mine);setTimer(m.timer,m.now);me=m.you;peers.clear();for(const p of m.peers||[])if(p&&p.id)peers.set(p.id,{...p,t:Date.now()});live.clear();
+ case'init':{setVote(m.vote,m.mine);setTimeout(()=>setPres(m.pres||null,true),0);setTimer(m.timer,m.now);me=m.you;peers.clear();for(const p of m.peers||[])if(p&&p.id)peers.set(p.id,{...p,t:Date.now()});live.clear();
   const server=new Map((clean(m.items)||[]).map(i=>[i.id,i])),local=new Map(S.items.map(i=>[i.id,i])),act=activeIds(),next=[];
   synced=new Map();
   for(const [id,it] of server){synced.set(id,canon(it));
@@ -1169,10 +1271,10 @@ function onMsg(m){
   const first=!loaded;loaded=true;commit();
   if(first){hist=[];fut=[];if(!S.fitted){S.fitted=true;fitView()}render()}
   send({t:'p',p:myP});setNet('live');renderPeople();break}
- case'put':{const act=activeIds(),lv=live.get(m.id);
+ case'put':{presRefit();const act=activeIds(),lv=live.get(m.id);
   for(const it of clean(m.items)||[]){if(it.type==='comment'&&m.id!=='server')noticeComment(it);synced.set(it.id,canon(it));if(lv)lv.delete(it.id);if(!act.has(it.id))upsert(it)}
   sortZ();render();drawMM();break}
- case'del':{for(const id of m.ids||[]){synced.delete(id);if(editing===id)editing=null;sel.delete(id);S.items=S.items.filter(i=>i.id!==id)}render();break}
+ case'del':{presRefit();for(const id of m.ids||[]){synced.delete(id);if(editing===id)editing=null;sel.delete(id);S.items=S.items.filter(i=>i.id!==id)}render();break}
  case'mv':{const act=activeIds();let lv=live.get(m.id);if(!lv)live.set(m.id,lv=new Set());
   for(const it of clean(m.items)||[]){if(act.has(it.id))continue;lv.add(it.id);upsert(it)}sortZ();render();break}
  case'title':if(typeof m.title==='string')setTitleLocal(m.title.slice(0,120));break;
@@ -1181,6 +1283,8 @@ function onMsg(m){
  case'p':{const p=peers.get(m.id);if(!p)break;const old=nameOf(p);p.p=m.p&&typeof m.p==='object'?m.p:{};p.t=Date.now();
   if(following===m.id)followTo(p);renderCursors();if(nameOf(p)!==old){renderPeople();setNet('live')}break}
  case'vote':setVote(m.vote,m.mine);break;
+ case'pres':setPres(m.pres);break;
+ case'summon':onSummon(m);break;
  case'timer':setTimer(m.timer,m.now);break;
  case'err':toast(String(m.msg||'Something went wrong').slice(0,160));break;
  case'restoring':{const t=new Date(+m.at);toast('Board restored to '+(isFinite(t)?t.toLocaleString():'an earlier time')+(m.by?' by '+String(m.by).split('@')[0]:'')+'. Reloading it…');restoring=true;break}}}
