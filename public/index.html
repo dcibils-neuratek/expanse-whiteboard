@@ -689,7 +689,7 @@ stage.addEventListener('pointerdown',e=>{
    drag={mode:'move',bf,p,o,moved:false,ob:union(o.filter(m=>m.i.type!=='line'&&m.i.type!=='comment').map(m=>m.i))};render();return}
   if(!e.shiftKey)sel.clear();drag={mode:'marq',a:p,base:new Set(sel)};marq={x:p.x,y:p.y,w:0,h:0};render();return}
  if(tool==='comment'){const t=hit&&byId(hit.dataset.id);if(t&&t.type==='comment'){setTool('select');sel=new Set([t.id]);render();return}
-  sel.clear();draft={x:Math.round(p.x),y:Math.round(p.y)};render();setTimeout(()=>thIn.focus(),0);return}
+  sel.clear();draft={x:Math.round(p.x),y:Math.round(p.y)};render();thIn.focus();setTimeout(()=>thIn.focus(),0);return}
  if(tool==='sticky'||tool==='text'){const it=mk[tool](p.x,p.y);S.items.push(it);startEdit(it.id);edBefore=bf;return}
  if(tool==='rect'||tool==='ellipse'||tool==='frame'){const it=tool==='frame'?mk.frame(p.x,p.y):mk.shape(p.x,p.y,tool);
   tool==='frame'?S.items.unshift(it):S.items.push(it);sel=new Set([it.id]);drag={mode:'create',bf,it,a:p};render();return}

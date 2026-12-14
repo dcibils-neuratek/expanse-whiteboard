@@ -1,11 +1,20 @@
 # Expanse whiteboard
 
-A team whiteboard in the browser: stickies, shapes, frames, connectors, pen, with live cursors and real-time sync.
+A team whiteboard in the browser, with live cursors and real-time sync. It includes:
 
-- `public/index.html` is the whole client (no build step). Opened as a plain file it runs single-player and saves to localStorage.
-- `src/worker.js` is the Cloudflare Worker. `/` redirects to a new board at `/b/<id>`. Each board is one Durable Object (SQLite-backed). It stores the items and relays edits, live drags and typing, and presence (cursor, selection, viewport, name) over a hibernating WebSocket at `/api/board/<id>/ws`.
+- **Content:** stickies, shapes, text, frames, pen, images, connectors with labels and routing styles, and threaded comments.
+- **Layout:** snapping guides, align and distribute, group, lock, and multi-item resize.
+- **Getting started:** templates.
+- **Output:** PNG and SVG export.
+- **Safety:** a board home page with trash, and restore to any minute in the last 30 days.
 
-## Run and deploy
+- `public/index.html` is the whole board client (no build step). Opened as a plain file it runs single-player and saves to localStorage.
+- `public/home.html` is the board list at `/`.
+- `src/worker.js` is the Cloudflare Worker:
+  - Each board is one SQLite-backed Durable Object (`Board`). It stores items and images, and relays edits, live drags and typing, and presence over a hibernating WebSocket at `/api/board/<id>/ws`.
+  - A single `Directory` Durable Object keeps the board list (titles, previews, who is in, trash).
+
+## Run, test and deploy
 
 ```bash
 npm install
@@ -16,16 +25,44 @@ npx wrangler dev
 ```
 
 ```bash
+npx playwright test
+```
+
+```bash
 npx wrangler deploy
 ```
 
-## Continuous deploy
+The tests in `tests/` start `wrangler dev` on port 8788. They then drive real browsers through it:
+- two people editing one board live,
+- the home page,
+- comments,
+- templates, layout and connectors,
+- export.
 
-Every push to `main` deploys through `.github/workflows/deploy.yml`, which builds first, then runs `wrangler deploy`. You can also start it by hand from the Actions tab. It needs one repository secret, `CLOUDFLARE_API_TOKEN`: a token made from the "Edit Cloudflare Workers" template. The target account is pinned by `account_id` in `wrangler.jsonc`.
+## Continuous integration and deploy
+
+`.github/workflows/deploy.yml` runs on every push and pull request. It checks that the Worker builds, then runs the end-to-end tests.
+
+On `main` only, and only after the tests pass, it runs `wrangler deploy`. It needs one repository secret, `CLOUDFLARE_API_TOKEN`: a token made from the "Edit Cloudflare Workers" template. The target account is pinned by `account_id` in `wrangler.jsonc`.
+
+## Restricting it to your team (Cloudflare Access)
+
+Without Access, anyone with the URL can open and edit every board. To limit the app to your team:
+
+1. In the Cloudflare dashboard, go to Workers & Pages → expanse-whiteboard → Settings → Domains & Routes. On the workers.dev route, enable Cloudflare Access.
+   - Alternatively, in Zero Trust → Access → Applications, add a self-hosted application for the Worker's hostname.
+2. Edit the application's policy so it allows your team, for example by emails ending in your company domain.
+3. Copy two values:
+   - the application's **Audience (AUD) tag**,
+   - your **team domain**, `<team>.cloudflareaccess.com`.
+4. Put them in `wrangler.jsonc` under `vars` as `ACCESS_AUD` and `ACCESS_TEAM_DOMAIN`, then deploy.
+
+With both set, the Worker verifies the Access JWT on every request, using RS256 against your team's certificates. It rejects requests without a valid token, even ones that bypass Access through another route. People then appear under their real email in the facepile and on the board list. With either value empty, the Worker trusts no identity and the app is open.
 
 ## Sync model
 
 - Last writer wins per item. Undo history is a list of per-item patches, so undoing reverts only your own changes.
 - A drag or a text edit is broadcast live and stored only on release or when you click away.
 - Edits made while offline are queued and re-sent on reconnect.
-- There are no accounts. Anyone with a board's link can edit it. Add Cloudflare Access in front of the Worker to limit the app to your team.
+- Comment threads merge replies by id on the server, so two people replying at once both land.
+- Restoring a board uses Durable Object point-in-time recovery. Everyone connected reloads onto the restored state. `wrangler dev` does not support it, so it only works when deployed.
