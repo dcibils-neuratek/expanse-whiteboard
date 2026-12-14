@@ -58,6 +58,28 @@ function mergeComment(old, inc) {
   return { ...inc, msgs };
 }
 
+/* ---------------- mentions ---------------- */
+// "@Full Name" of someone in the people directory, or "@someone@company.com" for anyone.
+const EMAIL = /^[^\s@]{1,64}@[^\s@]{1,190}\.[^\s@]{2,}$/;
+const AT_EMAIL = /@([a-z0-9._%+-]+@[a-z0-9-]+(?:\.[a-z0-9-]+)+)/g;
+const cleanEmail = (e) => (typeof e === "string" && EMAIL.test(e.trim()) ? e.trim().toLowerCase() : null);
+function mentionsIn(text, people) {
+  const out = new Set();
+  if (typeof text !== "string" || !text.includes("@")) return out;
+  const t = text.toLowerCase();
+  for (const m of t.matchAll(AT_EMAIL)) out.add(m[1]);
+  for (const p of people) {
+    if (!p.name) continue;
+    const k = "@" + p.name.toLowerCase();
+    for (let i = t.indexOf(k); i >= 0; i = t.indexOf(k, i + 1)) {
+      const next = t[i + k.length];
+      if (next === undefined || !/[\p{L}\p{N}_]/u.test(next)) { out.add(p.email); break; }
+    }
+  }
+  return out;
+}
+const escHtml = (s) => String(s).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
+
 /* ---------------- facilitation: votes and timer ---------------- */
 const VOTABLE = new Set(["sticky", "shape", "text", "image"]);
 const bound = (v, a, b) => Math.max(a, Math.min(b, v));
@@ -209,7 +231,11 @@ export class Board extends DurableObject {
     if (request.headers.get("Upgrade") !== "websocket") return reply("Expected a WebSocket", 426);
     await this.name(request.headers.get("x-board-id"));
     await this.load();
-    const email = request.headers.get("x-user-email") || null;
+    const params = new URL(request.url).searchParams;
+    // The Access email when there is one; otherwise the email the person typed in (display and mentions only).
+    const email = cleanEmail(request.headers.get("x-user-email")) || cleanEmail(params.get("em"));
+    const origin = request.headers.get("x-origin");
+    if (origin && origin !== this.origin) { this.origin = origin; await this.ctx.storage.put("origin", origin); }
     const others = this.peers();
     const used = new Set(others.map((p) => p.color));
     const color = COLORS.find((c) => !used.has(c)) ?? COLORS[others.length % COLORS.length];
@@ -243,6 +269,11 @@ export class Board extends DurableObject {
       case "p": { // presence: cursor, selection, viewport, name. Not stored.
         if (!m.p || typeof m.p !== "object" || json(m.p).length > 4000) return;
         me.p = m.p;
+        const named = typeof m.p.n === "string" && m.p.n.trim().slice(0, 40);
+        if (me.email && named && me.listed !== named) { // put this person in the people directory, under the name they use
+          me.listed = named;
+          try { await this.dir().seen(me.email, named); this.peopleAt = 0; } catch {}
+        }
         ws.serializeAttachment(me);
         this.broadcast({ t: "p", id: me.id, p: m.p }, ws);
         return;
@@ -268,7 +299,19 @@ export class Board extends DurableObject {
           const chunk = items.slice(k, k + 128);
           await this.ctx.storage.put(Object.fromEntries(chunk.map((i) => ["i:" + i.id, i])));
         }
+        // text that changed, and new comment replies: candidates for mentions (checked after the edit is out)
+        const notes = [];
+        for (const i of items) {
+          const old = this.items.get(i.id);
+          if (i.type === "comment") {
+            const known = new Set((old && Array.isArray(old.msgs) ? old.msgs : []).map((x) => x && x.id));
+            for (const x of i.msgs || []) if (x && !known.has(x.id) && !x.del && typeof x.text === "string" && x.text.includes("@")) notes.push({ item: i.id, text: x.text, prev: "" });
+          } else if (typeof i.text === "string" && i.text.includes("@") && i.text !== (old && old.text)) {
+            notes.push({ item: i.id, text: i.text, prev: old && typeof old.text === "string" ? old.text : "" });
+          }
+        }
         for (const i of items) this.items.set(i.id, i);
+        if (notes.length) this.ctx.waitUntil(this.notifyMentions(me, notes).catch((e) => console.error("mentions", e)));
         if (items.length) {
           this.broadcast({ t: "put", id: me.id, items }, ws);
           const back = items.filter((i, k) => i.type === "comment" && json(i) !== json(sent.find((x) => x.id === i.id)));
@@ -381,6 +424,38 @@ export class Board extends DurableObject {
     }
     await this.ctx.storage.put({ vote, ballots });
     this.sendVote(vote, ballots);
+  }
+
+  dir() { return this.env.DIRECTORY.get(this.env.DIRECTORY.idFromName("main")); }
+
+  async people() {
+    if (!this.peopleList || Date.now() - (this.peopleAt || 0) > 60_000) {
+      this.peopleList = await this.dir().people();
+      this.peopleAt = Date.now();
+    }
+    return this.peopleList;
+  }
+
+  /** New mentions go to the directory (inbox and email); anyone mentioned who is on this board now gets a nudge. */
+  async notifyMentions(me, notes) {
+    const people = await this.people();
+    const self = me.email || "";
+    const list = [];
+    for (const n of notes) {
+      const before = mentionsIn(n.prev, people);
+      for (const to of mentionsIn(n.text, people)) {
+        if (to !== self && !before.has(to) && !list.some((x) => x.to === to && x.item === n.item)) list.push({ to, item: n.item, text: n.text.slice(0, 400) });
+      }
+    }
+    if (!list.length) return;
+    const board = await this.name();
+    const origin = this.origin || (this.origin = await this.ctx.storage.get("origin")) || "";
+    await this.dir().mention({ board, title: this.title, origin, by: me.email || null, byName: this.who(me), list: list.slice(0, 20) });
+    for (const ws of this.ctx.getWebSockets()) {
+      const a = ws.deserializeAttachment();
+      const hit = a && a.email && list.find((x) => x.to === a.email);
+      if (hit) try { ws.send(json({ t: "mentioned", by: this.who(me), item: hit.item })); } catch {}
+    }
   }
 
   who(me) { return (me.p && typeof me.p.n === "string" && me.p.n.trim().slice(0, 40)) || me.email || "Someone"; }
@@ -502,6 +577,92 @@ export class Directory extends DurableObject {
       id TEXT PRIMARY KEY, title TEXT, created_at INTEGER, created_by TEXT,
       updated_at INTEGER, updated_by TEXT, items INTEGER DEFAULT 0, here INTEGER DEFAULT 0,
       preview TEXT, deleted_at INTEGER, deleted_by TEXT)`);
+    ctx.storage.sql.exec(`CREATE TABLE IF NOT EXISTS people(email TEXT PRIMARY KEY, name TEXT, seen INTEGER)`);
+    ctx.storage.sql.exec(`CREATE TABLE IF NOT EXISTS mentions(
+      id TEXT PRIMARY KEY, email TEXT, board TEXT, title TEXT, item TEXT, by_email TEXT, by_name TEXT,
+      text TEXT, at INTEGER, read_at INTEGER, emailed INTEGER DEFAULT 0)`);
+    ctx.storage.sql.exec(`CREATE INDEX IF NOT EXISTS mentions_to ON mentions(email, at)`);
+    ctx.storage.sql.exec(`CREATE TABLE IF NOT EXISTS outbox(id TEXT PRIMARY KEY, at INTEGER, to_addr TEXT, subject TEXT, body TEXT)`);
+  }
+
+  /* ---- people and mentions ---- */
+
+  seen(email, name) {
+    email = cleanEmail(email);
+    if (!email) return;
+    this.ctx.storage.sql.exec(
+      "INSERT INTO people(email,name,seen) VALUES (?,?,?) ON CONFLICT(email) DO UPDATE SET name=excluded.name, seen=excluded.seen",
+      email, String(name || "").slice(0, 40) || null, Date.now());
+  }
+
+  people() {
+    return this.ctx.storage.sql.exec("SELECT email, name FROM people ORDER BY seen DESC NULLS LAST LIMIT 500").toArray();
+  }
+
+  mention({ board, title, origin, by, byName, list }) {
+    const now = Date.now();
+    for (const m of list || []) {
+      const to = cleanEmail(m.to);
+      if (!to || !ID.test(board || "") || !ID.test(m.item || "")) continue;
+      // the same mention again within ten minutes (an edit, an undo) is not news
+      if (this.ctx.storage.sql.exec("SELECT 1 FROM mentions WHERE email=? AND board=? AND item=? AND at>?", to, board, m.item, now - 600_000).toArray().length) continue;
+      const id = randomId(), text = String(m.text || "").slice(0, 400);
+      this.ctx.storage.sql.exec("INSERT OR IGNORE INTO people(email,name,seen) VALUES (?,NULL,NULL)", to);
+      const mail = this.canEmail(to, now);
+      this.ctx.storage.sql.exec(
+        "INSERT INTO mentions(id,email,board,title,item,by_email,by_name,text,at,emailed) VALUES (?,?,?,?,?,?,?,?,?,?)",
+        id, to, board, title || "Untitled board", m.item, by, byName || "Someone", text, now, mail ? 1 : 0);
+      if (mail) this.ctx.waitUntil(this.sendMail(to, { board, title: title || "Untitled board", origin, byName: byName || "Someone", item: m.item, text }).catch((e) => console.error("email", e)));
+    }
+  }
+
+  /** Email only goes to the domains in EMAIL_DOMAINS, at most 30 a day per person. */
+  canEmail(to, now) {
+    const domains = String(this.env.EMAIL_DOMAINS || "").toLowerCase().split(/[\s,]+/).filter(Boolean);
+    if (!domains.includes(to.split("@")[1])) return false;
+    if (this.env.EMAIL_DRY_RUN !== "1" && !(this.env.RESEND_API_KEY && this.env.EMAIL_FROM)) return false;
+    const sent = this.ctx.storage.sql.exec("SELECT COUNT(*) AS n FROM mentions WHERE email=? AND emailed=1 AND at>?", to, now - 86_400_000).one().n;
+    return sent < 30;
+  }
+
+  async sendMail(to, m) {
+    const base = (m.origin || this.env.APP_URL || "").replace(/\/$/, "");
+    const link = `${base}/b/${m.board}#i=${m.item}`;
+    const subject = `${m.byName} mentioned you on ${m.title}`.slice(0, 160);
+    const text = `${m.byName} mentioned you on "${m.title}":\n\n${m.text}\n\nOpen it: ${link}\n\nAll your mentions: ${base}/\n`;
+    const html = `<div style="font:15px/1.5 -apple-system,Segoe UI,Inter,sans-serif;color:#0d1b24;max-width:560px">
+<p><b>${escHtml(m.byName)}</b> mentioned you on <b>${escHtml(m.title)}</b>:</p>
+<blockquote style="margin:16px 0;padding:12px 16px;background:#f3f6f8;border-left:4px solid #ff2e7e;border-radius:6px;white-space:pre-wrap">${escHtml(m.text)}</blockquote>
+<p><a href="${escHtml(link)}" style="display:inline-block;background:#ff2e7e;color:#fff;padding:10px 16px;border-radius:8px;text-decoration:none">Open on the board</a></p>
+<p style="color:#5b6b75;font-size:13px">You get this because someone mentioned you on Expanse. <a href="${escHtml(base)}/" style="color:#5b6b75">All your mentions</a></p></div>`;
+    if (this.env.EMAIL_DRY_RUN === "1") {
+      this.ctx.storage.sql.exec("INSERT INTO outbox(id,at,to_addr,subject,body) VALUES (?,?,?,?,?)", randomId(), Date.now(), to, subject, text);
+      return;
+    }
+    const r = await fetch("https://api.resend.com/emails", {
+      method: "POST",
+      headers: { authorization: `Bearer ${this.env.RESEND_API_KEY}`, "content-type": "application/json" },
+      body: json({ from: this.env.EMAIL_FROM, to: [to], subject, text, html }),
+    });
+    if (!r.ok) console.error("email failed", r.status, (await r.text()).slice(0, 300));
+  }
+
+  outbox() {
+    return this.ctx.storage.sql.exec("SELECT to_addr AS 'to', subject, body FROM outbox ORDER BY at").toArray();
+  }
+
+  inbox(email) {
+    const items = this.ctx.storage.sql.exec(
+      `SELECT m.id, m.board, COALESCE(b.title, m.title) AS title, m.item, m.by_email AS byEmail, m.by_name AS byName, m.text, m.at, m.read_at AS readAt,
+              b.deleted_at AS deletedAt FROM mentions m LEFT JOIN boards b ON b.id = m.board
+       WHERE m.email=? ORDER BY m.at DESC LIMIT 100`, email).toArray();
+    return { email, items, unread: items.filter((x) => !x.readAt).length };
+  }
+
+  markRead(email, ids) {
+    const now = Date.now();
+    if (Array.isArray(ids)) for (const id of ids.slice(0, 200)) this.ctx.storage.sql.exec("UPDATE mentions SET read_at=? WHERE email=? AND id=? AND read_at IS NULL", now, email, String(id));
+    else this.ctx.storage.sql.exec("UPDATE mentions SET read_at=? WHERE email=? AND read_at IS NULL", now, email);
   }
 
   create(id, title, by) {
@@ -564,6 +725,18 @@ export default {
     if (path === "/" || path === "/boards") return html(HOME);
     if (/^\/b\/[A-Za-z0-9_-]{1,40}\/?$/.test(path)) return html(PAGE);
     if (path === "/api/me") return reply({ email: by, access: who.enforced });
+    if (path === "/api/people" && request.method === "GET") return reply({ people: await dir().people() });
+
+    // Mentions inbox: the Access email when Access is on; otherwise the email this browser gave.
+    if (path === "/api/inbox" || path === "/api/inbox/read") {
+      const body = request.method === "POST" ? await request.json().catch(() => ({})) : {};
+      const email = who.enforced ? cleanEmail(by) : cleanEmail(body.email || url.searchParams.get("email")) || cleanEmail(by);
+      if (!email) return reply({ error: "Tell us your email to see your mentions." }, 400);
+      if (path === "/api/inbox" && request.method === "GET") return reply(await dir().inbox(email));
+      if (path === "/api/inbox/read" && request.method === "POST") { await dir().markRead(email, body.ids); return reply({ ok: true }); }
+      return reply({ error: "Method not allowed" }, 405);
+    }
+    if (path === "/api/dev/outbox" && env.EMAIL_DRY_RUN === "1") return reply({ mail: await dir().outbox() });
 
     if (path === "/api/boards") {
       if (request.method === "GET") return reply({ boards: await dir().list(), me: by });
@@ -598,6 +771,7 @@ export default {
       if (what === "ws") {
         const headers = new Headers(request.headers);
         headers.set("x-board-id", id);
+        headers.set("x-origin", url.origin);
         if (by) headers.set("x-user-email", by); else headers.delete("x-user-email");
         return board(id).fetch(new Request(request, { headers }));
       }

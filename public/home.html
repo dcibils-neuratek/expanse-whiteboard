@@ -69,6 +69,24 @@ dialog input{width:100%;height:48px;border:1px solid var(--line);border-radius:9
 .acts{display:flex;justify-content:flex-end;gap:8px;margin-top:16px}
 #err{display:none;background:#e5484d;color:#fff;border-radius:10px;padding:10px 14px;margin-bottom:16px}
 @media (prefers-reduced-motion:no-preference){.card{transition:transform .15s}}
+#inbox{background:var(--panel);border-radius:14px;box-shadow:var(--sh);padding:16px 18px;margin-bottom:32px}
+.ihead{display:flex;align-items:center;gap:12px;flex-wrap:wrap}
+.ihead h2{font:600 22px/1.2 'Space Grotesk',Inter,sans-serif;margin:0;margin-right:auto;display:flex;align-items:center;gap:10px}
+.badge{background:var(--acc);color:#fff;border-radius:12px;font:600 13px/24px Inter,sans-serif;min-width:24px;padding:0 8px;text-align:center}
+.lnk{border:0;background:none;color:var(--mute);cursor:pointer;text-decoration:underline;padding:8px 4px;font-size:14px}
+#iList{display:flex;flex-direction:column;margin-top:8px}
+.mn{display:flex;gap:12px;padding:10px 8px;border-radius:10px;text-decoration:none;align-items:start}
+.mn:hover{background:var(--soft)}
+.mn i{width:8px;height:8px;border-radius:50%;margin-top:9px;flex:none;background:transparent}
+.mn.unread i{background:var(--acc)}
+#iSet[hidden],#inbox [hidden]{display:none}
+.mn .w{flex:1}
+.mn .t{font-size:15px}
+.mn .x{color:var(--mute);font-size:14px;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;white-space:pre-wrap;overflow-wrap:anywhere}
+.mn.gone{opacity:.6}
+#iSet{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-top:8px}
+#iSet input{height:44px;border:1px solid var(--line);border-radius:10px;background:var(--bg);padding:0 12px;width:min(320px,100%)}
+#iSet p{margin:0;color:var(--mute);font-size:14px;width:100%}
 </style>
 </head>
 <body>
@@ -79,6 +97,14 @@ dialog input{width:100%;height:48px;border:1px solid var(--line);border-radius:9
 </div></header>
 <main>
   <div id="err" role="alert"></div>
+  <section id="inbox" aria-labelledby="iTitle" hidden>
+    <div class="ihead"><h2 id="iTitle">Mentions <span class="badge" id="iCount" hidden></span></h2>
+      <button class="lnk" id="iRead" hidden>Mark all as read</button><button class="lnk" id="iWho" hidden></button></div>
+    <form id="iSet" hidden><p>Add your work email to see when someone @mentions you on a board, and to get an email about it.</p>
+      <input id="iEmail" type="email" placeholder="you@company.com" aria-label="Your email" autocomplete="email" required><button class="btn pri">Save</button></form>
+    <div id="iList" aria-live="polite"></div>
+    <button class="lnk" id="iMore" hidden>Show all</button>
+  </section>
   <div class="head">
     <div><h1>Team boards</h1><p id="sub">Loading boards…</p></div>
     <input id="q" type="search" placeholder="Search boards" aria-label="Search boards" autocomplete="off">
@@ -145,8 +171,31 @@ $('#fNew').onsubmit=async e=>{e.preventDefault();const b=e.submitter;b.disabled=
 $('#fRen').onsubmit=async e=>{e.preventDefault();const v=$('#rTitle').value.trim();if(!v)return;$('#dRen').close();try{await api('/api/boards/'+target,{method:'PATCH',body:JSON.stringify({title:v})});const b=boards.find(x=>x.id===target);if(b)b.title=v;render();setTimeout(load,2500)}catch(err){fail(err.message)}};
 $('#q').addEventListener('input',render);
 addEventListener('keydown',e=>{if(e.key==='Escape'&&menuFor){menuFor=null;render()}});
-load();setInterval(()=>{if(!document.hidden&&!menuFor&&!document.querySelector('dialog[open]'))load()},20000);
-document.addEventListener('visibilitychange',()=>{if(!document.hidden)load()});
+/* ---- mentions inbox ---- */
+let access=false,inbox=null,showAll=false;
+const myEmail=()=>{if(access&&me)return me;try{return localStorage.getItem('expanse-email')||''}catch(e){return''}};
+async function loadInbox(){const em=myEmail(),box=$('#inbox');box.hidden=false;
+ $('#iSet').hidden=!!em;$('#iWho').hidden=!em||access;$('#iWho').textContent=em?`Not ${em}?`:'';
+ if(!em){inbox=null;renderInbox();return}
+ try{inbox=await api('/api/inbox?email='+encodeURIComponent(em))}catch(e){inbox=null}renderInbox()}
+function renderInbox(){const items=inbox&&Array.isArray(inbox.items)?inbox.items:[],n=inbox?inbox.unread||0:0;
+ $('#iCount').hidden=!n;$('#iCount').textContent=n;$('#iRead').hidden=!n;
+ const list=showAll?items:items.filter(x=>!x.readAt).concat(items.filter(x=>x.readAt)).slice(0,5);
+ $('#iList').innerHTML=myEmail()&&!items.length?'<p class="note">No mentions yet. Type @ and a name in a sticky note or comment to mention someone.</p>':
+  list.map(x=>`<a class="mn${x.readAt?'':' unread'}${x.deletedAt?' gone':''}" href="/b/${esc(x.board)}#i=${esc(x.item)}" data-mid="${esc(x.id)}"><i aria-hidden="true"></i><span class="w">
+   <span class="t"><b>${esc(x.byName||'Someone')}</b> mentioned you on <b>${esc(x.title||'Untitled board')}</b>${x.deletedAt?' (deleted)':''} <span class="meta">· ${esc(ago(x.at))}</span></span>
+   <span class="x">${esc(x.text)}</span></span></a>`).join('');
+ $('#iMore').hidden=showAll||items.length<=5;$('#iMore').textContent=`Show all ${items.length}`}
+const markRead=ids=>fetch('/api/inbox/read',{method:'POST',keepalive:true,headers:{'content-type':'application/json'},body:JSON.stringify({email:myEmail(),ids})}).catch(()=>{});
+$('#iList').addEventListener('click',e=>{const a=e.target.closest('[data-mid]');if(!a)return;const x=inbox&&inbox.items.find(i=>i.id===a.dataset.mid);if(x&&!x.readAt){x.readAt=Date.now();inbox.unread--;markRead([x.id])}});
+$('#iRead').onclick=async()=>{await markRead(null);loadInbox()};
+$('#iMore').onclick=()=>{showAll=true;renderInbox()};
+$('#iWho').onclick=()=>{try{localStorage.removeItem('expanse-email')}catch(e){}loadInbox()};
+$('#iSet').onsubmit=e=>{e.preventDefault();const v=$('#iEmail').value.trim().toLowerCase();if(!v)return;try{localStorage.setItem('expanse-email',v)}catch(err){}loadInbox()};
+fetch('/api/me').then(r=>r.json()).then(d=>{access=!!d.access;if(d.email)me=d.email;loadInbox()}).catch(()=>loadInbox());
+
+load();setInterval(()=>{if(!document.hidden&&!menuFor&&!document.querySelector('dialog[open]')){load();loadInbox()}},20000);
+document.addEventListener('visibilitychange',()=>{if(!document.hidden){load();loadInbox()}});
 }
 </script>
 </body>

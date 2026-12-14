@@ -337,3 +337,71 @@ test("presentation: frames as slides, present to everyone, bring everyone here",
   await a.context().close();
   await expect(bar(b)).toBeHidden();
 });
+
+test("mentions: picker, live nudge, email to allowed domains, inbox and deep link", async ({ browser, request }) => {
+  const url = board("mention");
+  const tag = Date.now().toString(36).slice(-5);
+  const as = async (name, email) => {
+    const p = await person(browser, name, errors);
+    await p.addInitScript((e) => localStorage.setItem("expanse-email", e), email);
+    return p;
+  };
+  const a = await as(`Diego ${tag}`, `diego${tag}@example.com`), b = await as(`Ana ${tag}`, `ana${tag}@example.com`);
+  await open(a, url);
+  await open(b, url);
+  const mail = async () => (await (await request.get("/api/dev/outbox")).json()).mail.filter((m) => m.to.includes(tag));
+
+  // The picker completes "@An" to Ana's full name; Ana gets a live nudge and an email.
+  await a.keyboard.press("n");
+  await a.mouse.click(400, 400);
+  await a.keyboard.type("Ask @An");
+  await expect(a.locator("#mpick")).toContainText(`ana${tag}@example.com`);
+  await a.keyboard.press("Enter");
+  await a.keyboard.type("about pricing");
+  await a.keyboard.press("Escape");
+  await expect(a.locator(".it.sticky")).toHaveText(`Ask @Ana ${tag} about pricing`);
+  await expect(b.locator("#toast")).toContainText(`Diego ${tag} mentioned you`);
+  await expect.poll(async () => (await mail()).map((m) => m.to)).toEqual([`ana${tag}@example.com`]);
+  expect((await mail())[0].body).toContain("#i=");
+
+  // Editing the same sticky again does not notify twice.
+  await a.locator(".it.sticky").dblclick();
+  await a.keyboard.press("End");
+  await a.keyboard.type(" today");
+  await a.keyboard.press("Escape");
+  await a.waitForTimeout(500);
+  expect((await mail()).length).toBe(1);
+
+  // A comment reply mentions Diego back, and the name is highlighted in the thread.
+  await b.keyboard.press("c");
+  await b.mouse.click(800, 300);
+  await b.keyboard.type("@Die");
+  await expect(b.locator("#mpick")).toBeVisible();
+  await b.keyboard.press("Tab");
+  await b.keyboard.type("thanks, on it");
+  await b.keyboard.press("Enter");
+  await expect(b.locator("#thList .mnt")).toHaveText(`@Diego ${tag}`);
+  await expect(a.locator("#toast")).toContainText(`Ana ${tag} mentioned you in a comment`);
+  await expect.poll(async () => (await mail()).length).toBe(2);
+
+  // Anyone can be mentioned by email; email only goes to allowed domains, the inbox gets it regardless.
+  await a.keyboard.press("Escape");
+  await a.keyboard.press("n");
+  await a.mouse.click(400, 650);
+  await a.keyboard.type(`cc @zoe${tag}@other.org please`);
+  await a.keyboard.press("Escape");
+  await expect.poll(async () => (await (await request.get(`/api/inbox?email=zoe${tag}@other.org`)).json()).unread).toBe(1);
+  expect((await mail()).some((m) => m.to.includes("other.org"))).toBe(false);
+
+  // Ana's inbox on the home page; opening it lands on the sticky and marks it read.
+  const home = await b.context().newPage();
+  await home.goto("/");
+  await expect(home.locator("#iCount")).toHaveText("1");
+  await expect(home.locator("#iList .mn")).toContainText(`Diego ${tag} mentioned you`);
+  await home.locator("#iList .mn").click();
+  await expect(home.locator("#net")).toContainText("Live");
+  await expect(home.locator("#ctx")).toBeVisible(); // the mentioned sticky is selected
+  await home.goto("/");
+  await expect(home.locator("#iList .mn")).toBeVisible();
+  await expect(home.locator("#iCount")).toBeHidden();
+});
