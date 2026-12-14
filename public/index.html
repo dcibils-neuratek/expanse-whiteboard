@@ -105,6 +105,12 @@ button:focus-visible,input:focus-visible,textarea:focus-visible{outline:2px soli
 #toast.on{opacity:1}
 dialog{border:0;border-radius:14px;background:var(--panel);color:var(--ink);box-shadow:var(--sh);padding:22px;width:min(560px,calc(100vw - 32px))}
 dialog::backdrop{background:#06222e66}
+.chips{display:flex;flex-wrap:wrap;gap:8px;margin-bottom:14px}
+.chips button{height:40px;border-radius:20px;border:1px solid var(--line);background:var(--panel);padding:0 14px;cursor:pointer}
+.chips button.on{background:var(--acc);border-color:var(--acc);color:#fff}
+.fld{display:flex;flex-direction:column;gap:6px;font-size:14px}
+.fld input{height:44px;font:16px Inter,sans-serif;border:1px solid var(--line);border-radius:9px;padding:0 10px;background:var(--bg);color:var(--ink)}
+.small{font-size:13px;margin-top:10px}
 dialog h2{font:600 24px/1.1 'Space Grotesk',Inter,sans-serif;margin:0 0 8px}
 dialog p{margin:0 0 14px;opacity:.8}
 dialog textarea{width:100%;height:220px;font:13px/1.4 ui-monospace,Menlo,monospace;border:1px solid var(--line);border-radius:8px;background:var(--bg);color:var(--ink);padding:10px;resize:vertical;user-select:text}
@@ -148,6 +154,7 @@ label.btn input{position:absolute;opacity:0;width:1px;height:1px}
   <button data-m="fit">Fit to content <kbd>Shift+1</kbd></button>
   <button data-m="data">Export or import board</button>
   <button data-m="keys">Keyboard shortcuts <kbd>?</kbd></button>
+  <button data-m="history" class="mp">Restore an earlier version</button>
   <button data-m="sample">Load sample board</button>
   <button data-m="clear">Clear board</button>
 </div>
@@ -185,6 +192,15 @@ label.btn input{position:absolute;opacity:0;width:1px;height:1px}
   <p>Your name shows on your cursor so the team can see who is who.</p>
   <form id="whof"><input id="nm" maxlength="32" autocomplete="nickname" aria-label="Your name">
   <div class="row"><button class="btn pri" id="nmok">Join board</button></div></form>
+</dialog>
+<dialog id="hist">
+  <h2>Restore an earlier version</h2>
+  <p>The whole board goes back to how it looked at that moment, for everyone. Changes made after it are set aside. Up to 30 days back.</p>
+  <form id="histf">
+  <div class="chips" id="hchips"></div>
+  <label class="fld">Or pick a time<input type="datetime-local" id="hwhen"></label>
+  <p class="small">Changed your mind afterwards? Restore again to a time just before you restored.</p>
+  <div class="row"><button class="btn" type="button" id="hno">Cancel</button><button class="btn pri" id="hyes">Restore board</button></div></form>
 </dialog>
 <dialog id="cfm">
   <h2>Clear the whole board?</h2>
@@ -602,6 +618,7 @@ $('#menu').addEventListener('click',e=>{const b=e.target.closest('[data-m]');if(
  if(m==='sample')loadSample();
  if(m==='link')copyLink();
  if(m==='home')location.href='/';
+ if(m==='history')openHistory();
  if(m==='new')fetch('/api/boards',{method:'POST',headers:{'content-type':'application/json'},body:'{}'}).then(r=>r.ok?r.json():Promise.reject(r.status)).then(d=>{location.href='/b/'+encodeURIComponent(d.id)},()=>toast('Could not create a board. Try again.'));
  if(m==='name')askName(true)});
 function loadSample(){const d=sample();
@@ -683,6 +700,20 @@ function connect(){if(ws)return;setNet(loaded?'off':'connecting');
  s.onclose=e=>{if(ws!==s)return;ws=null;for(const id of [...live.keys()])restoreLive(id);peers.clear();renderPeople();setNet('off');render();
   if(e.code===1012||restoring){restoring=false;afterRestore();setTimeout(connect,600)}else later()}}
 let restoring=false;
+const HOPTS=[['5 minutes ago',5],['15 minutes ago',15],['1 hour ago',60],['This morning',-1],['Yesterday, same time',1440],['A week ago',10080]];
+function localInput(t){const d=new Date(t);d.setMinutes(d.getMinutes()-d.getTimezoneOffset());return d.toISOString().slice(0,16)}
+function openHistory(){const c=$('#hchips');c.innerHTML=HOPTS.map(([l,m],i)=>`<button type="button" data-hm="${m}"${i?'':' class="on"'}>${l}</button>`).join('');
+ const w=$('#hwhen');w.max=localInput(Date.now());w.min=localInput(Date.now()-29.9*864e5);w.value=localInput(Date.now()-5*6e4);$('#hist').showModal()}
+$('#hchips').addEventListener('click',e=>{const b=e.target.closest('[data-hm]');if(!b)return;document.querySelectorAll('#hchips button').forEach(x=>x.classList.toggle('on',x===b));
+ const m=+b.dataset.hm,d=new Date();if(m<0)d.setHours(8,0,0,0);else d.setTime(Date.now()-m*6e4);$('#hwhen').value=localInput(d)});
+$('#hwhen').addEventListener('input',()=>document.querySelectorAll('#hchips button').forEach(x=>x.classList.remove('on')));
+$('#hno').onclick=()=>$('#hist').close();
+$('#histf').onsubmit=async e=>{e.preventDefault();const at=new Date($('#hwhen').value).getTime();
+ if(!Number.isFinite(at)||at>Date.now()){toast('Pick a time in the past.');return}
+ const b=$('#hyes');b.disabled=true;
+ try{const r=await fetch('/api/board/'+BOARD+'/history',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({at})});const d=await r.json().catch(()=>({}));
+  if(!r.ok)throw new Error(d.error||'Restore failed ('+r.status+')');$('#hist').close();restoring=true;toast('Restoring the board…')}
+ catch(err){toast(err.message)}finally{b.disabled=false}};
 /* after a restore the server state replaces everything, including what was unsynced or in local undo */
 function afterRestore(){pend.clear();synced=new Map();hist=[];fut=[];if(editing){editing=null}sel.clear();S.items=[];loaded=false;render()}
 function later(){setTimeout(connect,Math.min(15000,700*2**retry++)+Math.random()*500)}
