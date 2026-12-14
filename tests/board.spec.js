@@ -325,10 +325,12 @@ test("presentation: frames as slides, present to everyone, bring everyone here",
     const t = getComputedStyle(document.querySelector("#world")).transform.match(/-?[\d.]+/g).map(Number);
     return [(innerWidth / 2 - t[4]) / t[0], (innerHeight / 2 - t[5]) / t[0]];
   });
-  await b.waitForTimeout(600);
-  const [ca, cb] = [await centre(a), await centre(b)];
-  expect(Math.abs(ca[0] - cb[0])).toBeLessThan(5);
-  expect(Math.abs(ca[1] - cb[1])).toBeLessThan(5);
+  // B glides there; wait for the animation to settle rather than a fixed time (CI runners are slow)
+  const ca = await centre(a);
+  await expect.poll(async () => {
+    const cb = await centre(b);
+    return Math.max(Math.abs(ca[0] - cb[0]), Math.abs(ca[1] - cb[1]));
+  }, { timeout: 5000 }).toBeLessThan(2);
 
   // If the presenter drops off, the presentation ends for everyone.
   await a.keyboard.press("Shift+P");
