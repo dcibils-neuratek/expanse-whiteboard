@@ -71,6 +71,29 @@ body{background:var(--bg);color:var(--ink);font:15px/1.4 Inter,system-ui,sans-se
 #cbtn{position:relative}
 #cbtn b{position:absolute;top:4px;right:3px;background:var(--acc);color:#fff;border-radius:8px;font-size:10px;min-width:16px;height:16px;display:grid;place-items:center;padding:0 3px}
 #cbtn b:empty{display:none}
+#brief{display:none;flex-direction:column;right:12px;top:72px;width:360px;max-width:calc(100vw - 24px);max-height:min(74vh,620px);padding:0;gap:0;z-index:7}
+#brief .th-h{display:flex;align-items:center;gap:8px;padding:10px 10px 10px 14px;border-bottom:1px solid var(--line);font-size:14px}
+#brief .th-h b{flex:1}
+#brief h3{margin:0;padding:12px 14px 4px;font-size:16px;line-height:1.35}
+#brief .sub{padding:0 14px 8px;font-size:12px;opacity:.65}
+#bList{overflow:auto;padding:0 0 6px}
+#bList button{display:flex;gap:10px;width:100%;text-align:left;border:0;background:none;padding:9px 14px;cursor:pointer;color:inherit;font:inherit;font-size:14px;line-height:1.4}
+#bList button:hover{background:var(--soft)}
+#bList button[disabled]{cursor:default}#bList button[disabled]:hover{background:none}
+#bList .k{flex:none;font-size:11px;font-weight:600;border-radius:6px;padding:2px 6px;height:max-content;margin-top:1px;background:var(--soft)}
+#bList .k.decision{background:#d9f5df;color:#14532d}#bList .k.needs_you{background:#ffe0cc;color:#7a2e00}
+#bList .empty{padding:12px 14px;opacity:.7;font-size:14px}
+#claude{position:fixed;left:50%;top:14px;transform:translateX(-50%);z-index:8;display:none;align-items:center;gap:8px;padding:7px 14px;font-size:14px;width:max-content;max-width:calc(100vw - 24px)}
+#claude i,#ccur i{width:10px;height:10px;border-radius:50%;background:#d97757;flex:none;animation:cpulse 1.1s ease-in-out infinite}
+@keyframes cpulse{50%{opacity:.35;transform:scale(.8)}}
+#ccur{position:fixed;left:0;top:0;z-index:5;display:none;align-items:center;gap:6px;pointer-events:none;font-size:12px;font-weight:600;color:#fff}
+#ccur span{background:#d97757;border-radius:8px;padding:2px 7px}
+body.ai-anim .it{transition:transform .6s cubic-bezier(.2,.8,.2,1)}
+#dAi .sw2{display:flex;align-items:center;gap:10px;font-size:15px;margin:8px 0 4px;cursor:pointer}
+#dAi .sw2 input{width:18px;height:18px}
+#dAi table{width:100%;border-collapse:collapse;font-size:13px;margin-top:6px}#dAi td{padding:4px 0;border-bottom:1px solid var(--line)}#dAi td:last-child{text-align:right}
+#dAi .note{font-size:13px;opacity:.75}
+body:not(.ai-on) #menu .ai{display:none!important}
 #clist{display:none;flex-direction:column;right:12px;top:72px;width:320px;max-height:min(70vh,560px);padding:0;gap:0;z-index:6}
 #clist .th-h{display:flex;align-items:center;gap:8px;padding:10px 14px;border-bottom:1px solid var(--line);font-size:14px}
 #clist .th-h b{flex:1}
@@ -265,6 +288,9 @@ label.btn input{position:absolute;opacity:0;width:1px;height:1px}
   <button data-m="fit">Fit to content <kbd>Shift+1</kbd></button>
   <button data-m="present">Present frames as slides <kbd>Shift+P</kbd></button>
   <button data-m="summon" class="mp">Bring everyone to me</button>
+  <button data-m="claude" class="mp">Claude on this board</button>
+  <button data-m="catchup" class="mp ai">Catch me up</button>
+  <button data-m="cluster" class="mp ai">Cluster stickies into themes</button>
   <button data-m="png">Export as PNG <kbd>Ctrl+Shift+E</kbd></button>
   <button data-m="svg">Export as SVG</button>
   <button data-m="data">Export or import board data</button>
@@ -334,6 +360,21 @@ label.btn input{position:absolute;opacity:0;width:1px;height:1px}
   <div class="row"><button class="btn" type="button" id="hno">Cancel</button><button class="btn pri" id="hyes">Restore board</button></div></form>
 </dialog>
 <div class="pn" id="since" role="status"></div>
+<div class="pn" id="claude" role="status" aria-live="polite"><i></i><span id="clT"></span></div>
+<div id="ccur"><i></i><span>Claude</span></div>
+<div class="pn" id="brief" aria-label="Catch me up">
+  <div class="th-h"><b>Catch me up</b><button class="ib" id="bX" type="button" title="Close" aria-label="Close"><svg class="ic" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg></button></div>
+  <h3 id="bHead"></h3><div class="sub" id="bSub"></div>
+  <div id="bList"></div>
+</div>
+<dialog id="dAi"><form id="fAi">
+  <h2>Claude on this board</h2>
+  <p>Claude can cluster sticky notes into themes and catch you up on what changed. It only sees this board, and only when someone asks. Its edits are marked "Claude" and undo in one step.</p>
+  <label class="sw2"><input type="checkbox" id="aiOn"> Let Claude work on this board</label>
+  <p class="note" id="aiState"></p>
+  <table id="aiUse"></table>
+  <div class="row"><button class="btn pri" type="button" id="aiX">Done</button></div>
+</form></dialog>
 <div class="pn" id="mpick" role="listbox" aria-label="Mention someone"></div>
 <div class="pn" id="pbar" role="toolbar" aria-label="Presentation"></div>
 <div class="pn" id="fac" role="status" aria-live="polite"></div>
@@ -606,6 +647,7 @@ function ctxHtml(its){const types=new Set(its.map(i=>i.type)),one=types.size===1
   const grouped=its.some(i=>i.g),oneGroup=grouped&&its.every(i=>i.g===its[0].g);
  if(nb>1)h+=`<button class="tb" data-act="align" title="Align and space">Align</button>`;
  if(its.length>1&&!oneGroup)h+=`<button class="tb" data-act="group" title="Group (Ctrl+G)">Group</button>`;
+ if(aiOn&&mp&&its.filter(i=>i.type==='sticky').length>=3)h+=`<button class="tb ai" data-act="cluster" title="Ask Claude to group these notes into themes">Cluster</button>`;
  if(grouped)h+=`<button class="tb" data-act="ungroup" title="Ungroup (Ctrl+Shift+G)">Ungroup</button>`;
  if(nb>1||its.length>1)h+=sep;
  h+=`<button class="ib" data-act="lock" title="Lock (Ctrl+Shift+L)" aria-label="Lock">${ic(IC.lock)}</button>`;
@@ -694,6 +736,7 @@ function copySel(){if(!sel.size)return;clip=serial();clipText='expanse:'+clip;tr
 const duplicate=()=>{if(sel.size)pasteItems(serial())};
 ctxEl.addEventListener('pointerdown',e=>{if(editing&&e.target.closest('[data-act=color],[data-act=fs]'))e.preventDefault()});
 ctxEl.addEventListener('click',e=>{const b=e.target.closest('[data-act]');if(!b)return;const a=b.dataset.act,v=b.dataset.v,its=[...sel].map(byId).filter(Boolean);if(!its.length)return;
+ if(a==='cluster'){aiCluster(its.filter(i=>i.type==='sticky').map(i=>i.id));return}
  const bf=snap();
  switch(a){
   case'color':its.forEach(i=>i.color=v||null);if(its[0].type==='sticky')last.sticky=v;if(its[0].type==='pen')last.pen=v||null;break;
@@ -867,7 +910,8 @@ mm.addEventListener('pointerup',()=>mmDrag=false);
 
 /* ---------- keyboard & clipboard ---------- */
 addEventListener('keydown',e=>{
- if(e.target.closest&&e.target.closest('input,textarea,dialog,.editing'))return;
+ const tg=e.target;if(tg.closest&&tg.closest('dialog:not([open])'))tg.blur();   // focus left behind in a closed dialog must not swallow shortcuts
+ else if(tg.closest&&tg.closest('input,textarea,dialog,.editing'))return;
  if(e.key==='Escape'&&following){stopFollow();return}
  const k=e.key.toLowerCase(),mod=e.ctrlKey||e.metaKey;
  if(e.key===' '){e.preventDefault();if(!spaceDown){spaceDown=true;stage.classList.add('pan')}return}
@@ -916,6 +960,9 @@ $('#menu').addEventListener('click',e=>{const b=e.target.closest('[data-m]');if(
  if(m==='present')startPresenting(false);
  if(m==='inbox')location.href='/';
  if(m==='summon')summon();
+ if(m==='claude')openAi();
+ if(m==='catchup')aiCatchup(Date.now()+seenSkew-86400000,'the last day');
+ if(m==='cluster')aiCluster([]);
  if(m==='data'){$('#json').value=JSON.stringify({title:S.title,items:S.items},null,1);$('#dlg').showModal()}
  if(m==='keys')$('#keys').showModal();
  if(m==='clear')$('#cfm').showModal();
@@ -1174,7 +1221,7 @@ $('#pbtn').onclick=()=>myPres?stopPresenting():startPresenting(false);
 // While presenting, the canvas is a slide: keys move between slides, and a click or wheel is not an edit.
 // A follower who pans or zooms leaves the presentation; the bar offers Rejoin.
 addEventListener('keydown',e=>{
- if(e.target.closest&&e.target.closest('input,textarea,dialog,.editing'))return;
+ if(e.target.closest&&e.target.closest('input,textarea,dialog[open],.editing'))return;
  if(!myPres&&!(remote&&tracking)){if(e.key==='P'&&e.shiftKey&&!e.ctrlKey&&!e.metaKey&&!e.altKey){e.preventDefault();e.stopImmediatePropagation();startPresenting(false)}return}
  const k=e.key;e.stopImmediatePropagation();
  if(k==='Escape'){e.preventDefault();if(myPres)stopPresenting();else{tracking=false;presChrome()}return}
@@ -1216,9 +1263,10 @@ async function sinceLastVisit(m){if(Number.isFinite(m.now))seenSkew=m.now-Date.n
  const who=[...new Set([...changed.map(i=>i.cb),...log.filter(e=>e.at>prev&&!isMe(e.by)).map(e=>e.by)])].map(personName);
  const parts=[changed.length?`${changed.length} item${changed.length===1?'':'s'} changed`:'',removed.size?`${removed.size} removed`:''].filter(Boolean).join(', ');
  const el=$('#since');el.innerHTML=`<span class="st"><b>${esc(parts)}</b> since you were here \u00b7 by ${esc(who.slice(0,3).join(', ')+(who.length>3?` +${who.length-3}`:''))}</span>`+
-  (changed.length?'<button class="tb" data-s="show">Show</button>':'')+'<button class="ib" data-s="x" title="Dismiss" aria-label="Dismiss"><svg class="ic" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg></button>';
- el.style.display='flex';document.body.classList.add('since-on');el._ids=changed.map(i=>i.id)}
+  (aiOn?'<button class="tb" data-s="catch">Catch me up</button>':'')+(changed.length?'<button class="tb" data-s="show">Show</button>':'')+'<button class="ib" data-s="x" title="Dismiss" aria-label="Dismiss"><svg class="ic" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg></button>';
+ el.style.display='flex';document.body.classList.add('since-on');el._ids=changed.map(i=>i.id);el._since=prev}
 $('#since').addEventListener('click',e=>{const b=e.target.closest('[data-s]');if(!b)return;const el=$('#since');
+ if(b.dataset.s==='catch')aiCatchup(el._since,'your last visit');
  if(b.dataset.s==='show'){const its=el._ids.map(byId).filter(Boolean);if(its.length){sel=new Set(its.filter(i=>i.type!=='comment').map(i=>i.id));fitView(its);render()}}
  el.style.display='none';document.body.classList.remove('since-on');markSeen()});
 for(const ev of ['pointerdown','wheel'])$('#since').addEventListener(ev,e=>e.stopPropagation());
@@ -1339,6 +1387,75 @@ const live=new Map();            // peer id -> ids they are dragging or typing i
 const peers=new Map();           // peer id -> {id,color,p,t}
 const myP={};
 const open=()=>ws&&ws.readyState===1;
+/* ---------- Claude ---------- */
+let aiOn=false,aiTag=false,aiBusy=false;
+function setAi(on){aiOn=!!on;document.body.classList.toggle('ai-on',aiOn);ctxKey='';placeCtx([...sel].map(byId).filter(Boolean));if($('#dAi').open)$('#aiOn').checked=aiOn}
+function aiWho(){return{email:localEmail(),name:myName(),vk:voterKey()}}
+async function aiCall(feature,body){
+ if(!mp){toast('Claude works on shared boards. Open one from All boards.');return null}
+ if(!aiOn){toast('Claude is off for this board. Switch it on from the menu: Claude on this board.');return null}
+ if(aiBusy){toast('Claude is already working on this board.');return null}
+ aiBusy=true;claudeBusy({busy:true,what:'Working',at:body.at});
+ try{const r=await fetch('/api/board/'+BOARD+'/ai/'+feature,{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({...aiWho(),...body})});
+  const d=await r.json().catch(()=>({}));if(!r.ok){toast(d.error||'Claude could not finish ('+r.status+').');return null}return d}
+ catch(e){toast('Could not reach Claude. Check your connection.');return null}
+ finally{aiBusy=false;claudeBusy({busy:false})}}
+let ccT=0;
+function claudeBusy(m){const el=$('#claude'),cur=$('#ccur');cancelAnimationFrame(ccT);
+ if(!m.busy){el.style.display='none';cur.style.display='none';return}
+ $('#clT').textContent='Claude · '+(m.what||'Working')+(m.by&&m.by!==myName()?' for '+m.by:'')+'…';el.style.display='flex';
+ if(Array.isArray(m.at)){cur.style.display='flex';const t0=performance.now(),tick=now=>{const a=(now-t0)/700,x=m.at[0]+Math.cos(a)*40,y=m.at[1]+Math.sin(a*1.3)*24;
+  cur.style.transform=`translate(${x*S.view.z+S.view.x}px,${y*S.view.z+S.view.y}px)`;ccT=requestAnimationFrame(tick)};tick(t0)}}
+/* Cluster: Claude names the themes; the layout is ours, so it is predictable and undoes in one step. */
+async function aiCluster(ids){
+ const notes=(ids.length?ids.map(byId):S.items.filter(i=>i.type==='sticky')).filter(i=>i&&i.type==='sticky'&&!i.lk);
+ if(notes.length<3){toast('Select at least 3 sticky notes to cluster, or clear the selection to cluster the whole board.');return}
+ const b=union(notes),d=await aiCall('cluster',{ids:notes.map(i=>i.id),at:[b.x+b.w/2,b.y+b.h/2]});if(!d)return;
+ const res=d.result||{},groups=(res.themes||[]).map(t=>({name:t.name,ids:t.ids})).filter(g=>g.ids.length);
+ if(res.unassigned&&res.unassigned.length)groups.push({name:'Unsorted',ids:res.unassigned});
+ const live=groups.map(g=>({...g,its:g.ids.map(byId).filter(i=>i&&i.type==='sticky')})).filter(g=>g.its.length);
+ if(!live.length){toast('Claude found no themes in these notes.');return}
+ const placed=layoutClusters(live,b,new Set(notes.map(i=>i.id)));
+ const bf=snap();for(const p of placed.moves){p.it.x=p.x;p.it.y=p.y}
+ const fz=minZ()-1;placed.frames.forEach((f,k)=>S.items.push({id:uid(),z:fz-k,type:'frame',x:f.x,y:f.y,w:f.w,h:f.h,color:null,text:f.name}));
+ document.body.classList.add('ai-anim');setTimeout(()=>document.body.classList.remove('ai-anim'),700);
+ sel=new Set(placed.moves.map(p=>p.it.id));aiTag=true;commit(bf);fitView(placed.frames);
+ toast(`Claude grouped ${placed.moves.length} notes into ${live.length} theme${live.length===1?'':'s'}. Undo puts them back.`)}
+function layoutClusters(groups,b,moving){
+ const G=20,P=28,TOP=56,C=4,FG=60,frames=[];let cx=0,cy=0,rowH=0,rowW=0,maxRow=Math.max(1800,Math.min(4200,b.w));
+ for(const g of groups){const n=g.its.length,cols=Math.min(C,Math.max(1,Math.ceil(Math.sqrt(n)))),rows=Math.ceil(n/cols);
+  const cw=Math.max(...g.its.map(i=>i.w))+G,ch=Math.max(...g.its.map(i=>i.h))+G,w=cols*cw-G+P*2,h=rows*ch-G+P+TOP;
+  if(rowW&&cx+w>maxRow){cx=0;cy+=rowH+FG;rowH=0}
+  frames.push({x:cx,y:cy,w,h,cw,ch,cols,g,name:String(g.name||'Theme').slice(0,80)});cx+=w+FG;rowW=Math.max(rowW,cx);rowH=Math.max(rowH,h)}
+ const W=Math.max(...frames.map(f=>f.x+f.w)),H=Math.max(...frames.map(f=>f.y+f.h));
+ let ox=Math.round(b.x),oy=Math.round(b.y);
+ const others=S.items.filter(i=>!moving.has(i.id)&&i.type!=='line'&&i.type!=='comment'),hit=(x,y)=>others.some(i=>i.x<x+W&&i.x+i.w>x&&i.y<y+H&&i.y+i.h>y);
+ if(hit(ox,oy)){const u=union(others);ox=Math.round(u.x+u.w+160);oy=Math.round(u.y)}
+ const moves=[];
+ for(const f of frames){f.x+=ox;f.y+=oy;f.g.its.forEach((it,k)=>moves.push({it,x:f.x+P+(k%f.cols)*f.cw,y:f.y+TOP+Math.floor(k/f.cols)*f.ch}))}
+ return{frames,moves}}
+/* Catch me up: a short brief, each point linked to the items it is about. */
+async function aiCatchup(since,label){
+ const d=await aiCall('catchup',{since:Math.round(since)});if(!d)return;const r=d.result||{},el=$('#brief');
+ $('#bHead').textContent=r.headline||'Here is what changed';$('#bSub').textContent='Since '+label+' · written by Claude';
+ const K={decision:'Decision',change:'Changed',needs_you:'Needs you'};
+ $('#bList').innerHTML=(r.points||[]).length?r.points.map((p,k)=>`<button type="button" data-b="${k}"${p.ids.length?'':' disabled'}><span class="k ${esc(p.kind)}">${K[p.kind]||'Changed'}</span><span>${esc(p.text)}</span></button>`).join(''):'<div class="empty">Nothing needs your attention.</div>';
+ el._p=r.points||[];el.style.display='flex';$('#clist').style.display='none'}
+$('#bList').addEventListener('click',e=>{const b=e.target.closest('[data-b]');if(!b)return;const p=$('#brief')._p[+b.dataset.b];if(!p)return;
+ const its=p.ids.map(byId).filter(Boolean);if(!its.length){toast('Those items are no longer on the board.');return}
+ sel=new Set(its.filter(i=>i.type!=='comment').map(i=>i.id));fitView(its);render()});
+$('#bX').onclick=()=>{$('#brief').style.display='none'};
+for(const ev of ['pointerdown','wheel'])$('#brief').addEventListener(ev,e=>e.stopPropagation());
+async function openAi(){if(!mp){toast('Claude works on shared boards. Open one from All boards.');return}
+ $('#aiOn').checked=aiOn;$('#aiState').textContent='Loading…';$('#aiUse').innerHTML='';$('#dAi').showModal();
+ try{const w=aiWho(),q=new URLSearchParams({email:w.email,name:w.name,vk:w.vk});const r=await fetch('/api/board/'+BOARD+'/ai?'+q);const d=await r.json();
+  $('#aiState').textContent=(!d.configured?'Claude is not set up on this server yet: an admin needs to add the ANTHROPIC_API_KEY secret. ':d.mock?'Test mode: answers are simulated. ':'')+
+   `You have used ${d.used} of your ${d.limit} Claude actions today.`;
+  $('#aiUse').innerHTML=`<tr><td>Actions on this board, last 30 days</td><td>${d.month.n}</td></tr><tr><td>Tokens</td><td>${d.month.tokens.toLocaleString()}</td></tr><tr><td>Cost</td><td>$${d.month.cost.toFixed(2)}</td></tr>`+
+   d.today.map(p=>`<tr><td>Today: ${esc(p.by)}</td><td>${p.n} action${p.n===1?'':'s'}</td></tr>`).join('')}
+ catch(e){$('#aiState').textContent='Could not load Claude usage.'}}
+$('#aiOn').onchange=()=>{if(!send({t:'ai',on:$('#aiOn').checked})){toast('Offline. Try again when the board reconnects.');$('#aiOn').checked=aiOn}};
+$('#aiX').onclick=()=>$('#dAi').close();$('#fAi').onsubmit=e=>{e.preventDefault();$('#dAi').close()};
 function send(m){if(!open())return false;try{ws.send(JSON.stringify(m));return true}catch(e){return false}}
 function setNet(st){const n=$('#net'),others=new Set([...peers.values()].map(p=>nameOf(p)+p.color)).size;
  n.className=st==='live'?'live':st==='off'?'off':'';
@@ -1350,7 +1467,8 @@ function sync(){if(!mp)return;clearTimeout(lvT);lvT=0;lvQ=null;
  for(const i of S.items){ids.add(i.id);if(lv.has(i.id))continue;const c=canon(i);if(synced.get(i.id)!==c){synced.set(i.id,c);puts.push(i)}}
  for(const id of [...synced.keys()])if(!ids.has(id)){synced.delete(id);dels.push(id)}
  const ok=open();
- for(let k=0;k<puts.length;k+=200)send({t:'put',items:puts.slice(k,k+200)});
+ const ai=aiTag?1:undefined;aiTag=false;
+ for(let k=0;k<puts.length;k+=200)send({t:'put',items:puts.slice(k,k+200),ai});
  if(dels.length)send({t:'del',ids:dels});
  if(!ok){puts.forEach(i=>pend.add(i.id));dels.forEach(d=>pend.add(d))}}
 function sendLive(items){if(!mp||!open())return;lvQ=items;if(lvT)return;lvT=setTimeout(()=>{lvT=0;if(lvQ)send({t:'mv',items:lvQ.slice(0,300)});lvQ=null},45)}
@@ -1361,7 +1479,7 @@ function restoreLive(pid){const ids=live.get(pid);live.delete(pid);if(!ids)retur
 function setTitleLocal(t){S.title=t;if(document.activeElement!==titleIn)titleIn.value=t;document.title=(t||'Untitled board')+' – Expanse'}
 function onMsg(m){
  switch(m.t){
- case'init':{setTimeout(()=>sinceLastVisit(m),0);setTimeout(deepLink,0);setVote(m.vote,m.mine);setTimeout(()=>setPres(m.pres||null,true),0);setTimer(m.timer,m.now);me=m.you;peers.clear();for(const p of m.peers||[])if(p&&p.id)peers.set(p.id,{...p,t:Date.now()});live.clear();
+ case'init':{setTimeout(()=>sinceLastVisit(m),0);setTimeout(deepLink,0);setVote(m.vote,m.mine);setTimeout(()=>setPres(m.pres||null,true),0);setTimer(m.timer,m.now);setAi(m.ai);me=m.you;peers.clear();for(const p of m.peers||[])if(p&&p.id)peers.set(p.id,{...p,t:Date.now()});live.clear();
   const server=new Map((clean(m.items)||[]).map(i=>[i.id,i])),local=new Map(S.items.map(i=>[i.id,i])),act=activeIds(),next=[];
   synced=new Map();
   for(const [id,it] of server){synced.set(id,canon(it));
@@ -1384,6 +1502,8 @@ function onMsg(m){
  case'p':{const p=peers.get(m.id);if(!p)break;const old=nameOf(p);p.p=m.p&&typeof m.p==='object'?m.p:{};p.t=Date.now();
   if(following===m.id)followTo(p);renderCursors();if(nameOf(p)!==old){renderPeople();setNet('live')}break}
  case'vote':setVote(m.vote,m.mine);break;
+ case'ai':{const was=aiOn;setAi(m.on);if(was!==aiOn&&m.by&&m.by!==localEmail()&&m.by!==myName())toast(`${String(m.by).split('@')[0]} switched Claude ${aiOn?'on':'off'} for this board.`);break}
+ case'claude':claudeBusy(m);break;
  case'pres':setPres(m.pres);break;
  case'summon':onSummon(m);break;
  case'stamp':{for(const r of Array.isArray(m.s)?m.s:[]){const it=Array.isArray(r)&&byId(r[0]);if(!it)continue;it.cb=String(r[1]||'');it.ca=+r[2]||0;if(r[3])it.kb=String(r[3]);if(r[4])it.ka=+r[4]}placeCtx([...sel].map(byId).filter(Boolean));break}

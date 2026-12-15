@@ -10,5 +10,8 @@
   "devDependencies": {
     "@playwright/test": "1.63.0",
     "wrangler": "^4"
+  },
+  "dependencies": {
+    "@anthropic-ai/sdk": "^1.21.0"
   }
 }

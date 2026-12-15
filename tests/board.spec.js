@@ -463,3 +463,71 @@ test("change stamps: who changed an item, and what changed since your last visit
   await a.keyboard.press("Control+z"); // Diego's last action was the delete: undo brings Three back
   await expect(a.locator(".it.sticky", { hasText: "Three" })).toHaveCount(1);
 });
+
+test("Claude: switch per board, cluster into themes, catch me up", async ({ browser }) => {
+  // The test server runs with AI_MOCK=1: answers are simulated, everything else is real.
+  const url = board("claude");
+  const id = url.split("/").pop();
+  const a = await person(browser, "Diego", errors), b = await person(browser, "Ana", errors);
+  await open(a, url);
+  await open(b, url);
+  await sticky(a, 300, 300, "Faster onboarding");
+  await a.keyboard.press("Escape");
+  await sticky(a, 540, 300, "Clearer pricing");
+  await a.keyboard.press("Escape");
+  await sticky(a, 300, 540, "Fewer clicks");
+  await a.keyboard.press("Escape");
+
+  // Off by default: no Claude actions in the menu, and the API refuses.
+  await a.click("#mbtn");
+  await expect(a.locator("#menu [data-m=claude]")).toBeVisible();
+  await expect(a.locator("#menu [data-m=catchup]")).toBeHidden();
+  await a.keyboard.press("Escape");
+  const off = await a.request.post(`/api/board/${id}/ai/cluster`, { data: { name: "Diego" } });
+  expect(off.status()).toBe(403);
+
+  // Switch it on; everyone on the board hears about it.
+  await a.click("#mbtn");
+  await a.click("#menu [data-m=claude]");
+  await expect(a.locator("#aiState")).toContainText("of your 50 Claude actions today");
+  await a.check("#aiOn");
+  await expect(b.locator("#toast")).toContainText("Diego switched Claude on");
+  await a.click("#aiX");
+
+  // Cluster the selection: frames appear for everyone, the notes are stamped "Claude", one undo reverts it all.
+  await a.mouse.click(1000, 700);
+  await a.keyboard.press("Control+a");
+  await a.click("#ctx [data-act=cluster]");
+  await expect(a.locator(".it.frame")).toHaveCount(1);
+  await expect(a.locator(".it.frame")).toContainText("First theme");
+  await expect(b.locator(".it.frame")).toHaveCount(1);
+  await a.keyboard.press("Escape");
+  await a.locator(".it.sticky", { hasText: "Fewer clicks" }).click();
+  await expect(a.locator("#ctx .stamp")).toHaveText(/^Edited by Claude/);
+  await a.keyboard.press("Escape");
+  await a.keyboard.press("Control+z");
+  await expect(a.locator(".it.frame")).toHaveCount(0);
+  await expect(b.locator(".it.frame")).toHaveCount(0);
+
+  // Catch me up: a brief whose points select what they are about.
+  await b.click("#mbtn");
+  await b.click("#menu [data-m=catchup]");
+  await expect(b.locator("#brief")).toBeVisible();
+  await expect(b.locator("#bHead")).toContainText("updates from");
+  await b.locator("#bList button:not([disabled])").first().click();
+  await expect(b.locator("#ctx")).toBeVisible(); // the point's items are now selected
+
+  // The usage dialog counts the two actions.
+  const st = await (await a.request.get(`/api/board/${id}/ai?name=Diego&vk=x`)).json();
+  expect(st.on).toBe(true);
+  expect(st.month.n).toBe(2);
+
+  // Switching off hides Claude's tools again.
+  await a.click("#mbtn");
+  await a.click("#menu [data-m=claude]");
+  await a.uncheck("#aiOn");
+  await a.click("#aiX");
+  await a.keyboard.press("Control+a");
+  await expect(a.locator("#ctx")).toBeVisible();
+  await expect(a.locator("#ctx [data-act=cluster]")).toHaveCount(0);
+});

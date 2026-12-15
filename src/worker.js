@@ -1,6 +1,7 @@
 import { DurableObject } from "cloudflare:workers";
 import PAGE from "../public/index.html";
 import HOME from "../public/home.html";
+import { runFeature, clusterInput, clusterCheck, catchupInput, catchupCheck, costOf, AiError } from "./ai.mjs";
 
 // Expanse: a team whiteboard on Cloudflare.
 //
@@ -199,6 +200,7 @@ export class Board extends DurableObject {
     const rows = await this.ctx.storage.list({ prefix: "i:" });
     for (const [k, v] of rows) items.set(k.slice(2), v);
     this.title = (await this.ctx.storage.get("title")) ?? "Untitled board";
+    this.aiOn = !!(await this.ctx.storage.get("ai"));
     this.items = items;
   }
 
@@ -273,6 +275,7 @@ export class Board extends DurableObject {
       vote: votePublic(vote, ballots), mine: vote ? ballots[vk] || [] : [],
       timer: (await this.ctx.storage.get("timer")) || null, now: Date.now(),
       pres: await this.presState(server),
+      ai: !!(await this.ctx.storage.get("ai")),
       log: ((await this.ctx.storage.get("log")) || []).slice(-150),
     }));
     this.broadcast({ t: "join", peer: pub(me) }, server);
@@ -333,7 +336,8 @@ export class Board extends DurableObject {
           }
         }
         // stamp what really changed, keep the old stamps on what did not; clients cannot set them
-        const label = me.email || this.who(me), now = Date.now(), kinds = { add: [], edit: [], move: [] };
+        // an edit applied from a Claude action is stamped "Claude" (only while Claude is on for this board)
+        const label = m.ai && this.aiOn ? "Claude" : me.email || this.who(me), now = Date.now(), kinds = { add: [], edit: [], move: [] };
         for (const i of items) {
           const old = this.items.get(i.id), kind = changeKind(old, i);
           for (const k of STAMPS) delete i[k];
@@ -380,6 +384,13 @@ export class Board extends DurableObject {
       case "timer":
         await this.onTimer(me, m);
         return;
+      case "ai": { // Claude on or off for this board
+        await this.load();
+        this.aiOn = !!m.on;
+        await this.ctx.storage.put("ai", this.aiOn);
+        this.broadcast({ t: "ai", on: this.aiOn, by: this.who(me) });
+        return;
+      }
       case "pres":
         await this.onPres(me, m);
         return;
@@ -472,6 +483,77 @@ export class Board extends DurableObject {
       else log.push({ at, by, op, ids: ids.slice(0, 200) });
     }
     await this.ctx.storage.put("log", log.slice(-LOG_MAX));
+  }
+
+  /* ---- Claude ---- */
+
+  /** One Claude action on this board: checks the switch and the daily allowance, logs tokens, tells the room. */
+  async aiRun(feature, body, who) {
+    await this.load();
+    if (!this.aiOn) return { error: "Claude is switched off on this board. Switch it on from the board menu.", status: 403 };
+    const limit = Math.max(1, +this.env.AI_DAILY_LIMIT || 50);
+    const take = await this.dir().aiTake(who.key, limit);
+    if (!take.ok) return { error: `You have used today's ${limit} Claude actions. They reset at midnight UTC.`, status: 429 };
+    let refund = true;
+    const at = Array.isArray(body.at) && body.at.length === 2 && body.at.every(Number.isFinite) ? body.at.map(Math.round) : null;
+    try {
+      let result, run;
+      if (feature === "cluster") {
+        const pick = new Set(Array.isArray(body.ids) ? body.ids.filter((x) => typeof x === "string") : []);
+        const notes = [...this.items.values()]
+          .filter((i) => i.type === "sticky" && (!pick.size || pick.has(i.id)))
+          .slice(0, 400)
+          .map((i) => ({ id: i.id, text: typeof i.text === "string" ? i.text : "", color: i.color || null }));
+        if (notes.length < 3) return { error: "Select at least 3 sticky notes to cluster.", status: 400 };
+        this.broadcast({ t: "claude", busy: true, what: `Clustering ${notes.length} notes`, by: who.name, at });
+        run = await runFeature(this.env, "cluster", { text: clusterInput(notes, body.hint), notes });
+        result = clusterCheck(run.out, notes);
+      } else if (feature === "catchup") {
+        const now = Date.now();
+        const since = Math.max(now - 30 * 86_400_000, Math.min(now, Number.isFinite(+body.since) && +body.since > 0 ? +body.since : now - 86_400_000));
+        const log = (await this.ctx.storage.get("log")) || [];
+        if (!log.some((e) => e.at > since)) return { result: { headline: "Nothing has changed since then.", points: [], since } };
+        const { vote, ballots } = await this.voteState();
+        const people = await this.people();
+        const nameOf = (l) => { if (!l || !l.includes("@")) return l || "someone"; const p = people.find((x) => x.email === l); return (p && p.name) || l.split("@")[0]; };
+        const ctx = { title: this.title, items: [...this.items.values()], log, vote: votePublic(vote, ballots), lastVote: (await this.ctx.storage.get("lastVote")) || null, since, now, me: { email: who.email, name: who.name }, nameOf };
+        this.broadcast({ t: "claude", busy: true, what: `Catching ${who.name} up`, by: who.name, at });
+        run = await runFeature(this.env, "catchup", { text: catchupInput(ctx), ctx });
+        result = { ...catchupCheck(run.out, ctx.items), since };
+      } else return { error: "Unknown Claude action.", status: 404 };
+      refund = false;
+      const u = run.usage || {};
+      const entry = { at: Date.now(), by: who.name, feature, model: run.model, in: u.input_tokens || 0, out: u.output_tokens || 0,
+        cr: u.cache_read_input_tokens || 0, cw: u.cache_creation_input_tokens || 0, cost: +costOf(u).toFixed(4), ms: run.ms };
+      const ailog = (await this.ctx.storage.get("ailog")) || [];
+      ailog.push(entry);
+      await this.ctx.storage.put("ailog", ailog.slice(-300));
+      return { result, used: take.n, limit };
+    } catch (e) {
+      if (e instanceof AiError) return { error: e.message, status: e.status };
+      console.error("claude", feature, e);
+      return { error: "Claude could not finish. Try again.", status: 500 };
+    } finally {
+      if (refund) await this.dir().aiGive(who.key, Date.now());
+      this.broadcast({ t: "claude", busy: false });
+    }
+  }
+
+  /** The switch, today's allowance and a 30-day token summary for the board's Claude dialog. */
+  async aiStatus(who) {
+    await this.load();
+    const ailog = (await this.ctx.storage.get("ailog")) || [], day = new Date().toISOString().slice(0, 10);
+    const recent = ailog.filter((e) => e.at > Date.now() - 30 * 86_400_000);
+    const today = recent.filter((e) => new Date(e.at).toISOString().slice(0, 10) === day);
+    const per = {};
+    for (const e of today) { const p = (per[e.by] ||= { by: e.by, n: 0, cost: 0 }); p.n++; p.cost += e.cost || 0; }
+    return {
+      on: this.aiOn, configured: this.env.AI_MOCK === "1" || !!this.env.ANTHROPIC_API_KEY, mock: this.env.AI_MOCK === "1",
+      limit: Math.max(1, +this.env.AI_DAILY_LIMIT || 50), used: await this.dir().aiUsed(who.key, Date.now()),
+      today: Object.values(per).map((p) => ({ ...p, cost: +p.cost.toFixed(4) })),
+      month: { n: recent.length, tokens: recent.reduce((t, e) => t + e.in + e.out + e.cr + e.cw, 0), cost: +recent.reduce((t, e) => t + (e.cost || 0), 0).toFixed(4) },
+      last: ailog.slice(-10).reverse(),
+    };
   }
 
   dir() { return this.env.DIRECTORY.get(this.env.DIRECTORY.idFromName("main")); }
@@ -630,6 +712,7 @@ export class Directory extends DurableObject {
       id TEXT PRIMARY KEY, email TEXT, board TEXT, title TEXT, item TEXT, by_email TEXT, by_name TEXT,
       text TEXT, at INTEGER, read_at INTEGER, emailed INTEGER DEFAULT 0)`);
     ctx.storage.sql.exec(`CREATE INDEX IF NOT EXISTS mentions_to ON mentions(email, at)`);
+    ctx.storage.sql.exec(`CREATE TABLE IF NOT EXISTS ai_use(person TEXT, day TEXT, n INTEGER, PRIMARY KEY(person, day))`);
     ctx.storage.sql.exec(`CREATE TABLE IF NOT EXISTS outbox(id TEXT PRIMARY KEY, at INTEGER, to_addr TEXT, subject TEXT, body TEXT)`);
   }
 
@@ -693,6 +776,25 @@ export class Directory extends DurableObject {
       body: json({ from: this.env.EMAIL_FROM, to: [to], subject, text, html }),
     });
     if (!r.ok) console.error("email failed", r.status, (await r.text()).slice(0, 300));
+  }
+
+  /* ---- Claude allowance: actions per person per UTC day ---- */
+
+  aiTake(person, limit, now = Date.now()) {
+    const day = new Date(now).toISOString().slice(0, 10);
+    const n = this.aiUsed(person, now);
+    if (n >= limit) return { ok: false, n };
+    this.ctx.storage.sql.exec("INSERT INTO ai_use(person,day,n) VALUES (?,?,1) ON CONFLICT(person,day) DO UPDATE SET n=n+1", person, day);
+    return { ok: true, n: n + 1 };
+  }
+
+  aiGive(person, now = Date.now()) {
+    this.ctx.storage.sql.exec("UPDATE ai_use SET n=MAX(0,n-1) WHERE person=? AND day=?", person, new Date(now).toISOString().slice(0, 10));
+  }
+
+  aiUsed(person, now = Date.now()) {
+    const r = this.ctx.storage.sql.exec("SELECT n FROM ai_use WHERE person=? AND day=?", person, new Date(now).toISOString().slice(0, 10)).toArray();
+    return r.length ? r[0].n : 0;
   }
 
   outbox() {
@@ -809,6 +911,23 @@ export default {
         if (typeof body.title !== "string" || !body.title.trim()) return reply({ error: "A title is required." }, 400);
         await board(id).rename(id, body.title.trim(), by);
         return reply({ ok: true });
+      }
+      return reply({ error: "Method not allowed" }, 405);
+    }
+
+    // Claude actions: GET the board's Claude status, POST to run one feature
+    m = path.match(/^\/api\/board\/([A-Za-z0-9_-]{1,40})\/ai(?:\/(cluster|catchup))?$/);
+    if (m) {
+      const [, id, feature] = m;
+      const body = request.method === "POST" ? await request.json().catch(() => ({})) : {};
+      const email = who.enforced ? cleanEmail(by) : cleanEmail(body.email || url.searchParams.get("email")) || cleanEmail(by);
+      const vk = String(body.vk || url.searchParams.get("vk") || "").replace(/[^\w-]/g, "").slice(0, 40);
+      const name = String(body.name || url.searchParams.get("name") || "").trim().slice(0, 40) || (email ? email.split("@")[0] : "Someone");
+      const person = { key: email || (vk ? "vk:" + vk : "anon"), email, name };
+      if (!feature && request.method === "GET") return reply(await board(id).aiStatus(person));
+      if (feature && request.method === "POST") {
+        const r = await board(id).aiRun(feature, body, person);
+        return r.error ? reply({ error: r.error }, r.status || 500) : reply(r);
       }
       return reply({ error: "Method not allowed" }, 405);
     }

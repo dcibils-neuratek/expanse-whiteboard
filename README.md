@@ -10,6 +10,7 @@ A team whiteboard in the browser, with live cursors and real-time sync. It inclu
 - **Change stamps:** every item records who added it and who last changed it, and when (set by the server, kept out of undo). The selected item shows it; opening a board you have visited before tells you what others changed or removed since, with a button to jump to it. The board also keeps a short activity log, ready for an AI "catch me up".
 - **Mentions:** type `@` in a sticky, shape, text or comment to pick a teammate (or write `@someone@company.com`). They get a live nudge if they are on the board, an entry in the inbox on the home page, and an email if email is set up. Links open the board on the item.
 - **Facilitation:** voting sessions (on the selection or the whole board, hidden until the facilitator ends the vote, with a ranked list and "select top 3") and a shared timer with pause, +1 min and a chime.
+- **Claude (off until switched on per board):** "Cluster" groups selected stickies (or the whole board) into named theme frames, moved for everyone and undone in one step; "Catch me up" writes a short brief of what changed since your last visit (or the last day), each point linked to its items. Claude's edits are stamped "Claude", everyone sees when it is working, and the board menu shows usage and cost.
 - **Safety:** a board home page with trash, and restore to any minute in the last 30 days.
 
 - `public/index.html` is the whole board client (no build step). Opened as a plain file it runs single-player and saves to localStorage.
@@ -74,6 +75,17 @@ Mentions always land in the in-app inbox. To also send email, the Worker uses [R
    - `EMAIL_DOMAINS`: the recipient domains allowed to get email, comma-separated, e.g. `yourcompany.com`. Nobody else is emailed, so the app cannot be used to send mail to strangers.
 
 Each person gets at most 30 mention emails a day, and the same mention on the same item is not repeated within ten minutes. Without Cloudflare Access, people type their own email when they join a board, so treat the inbox as convenience, not privacy: it only shows text that is already on the team's boards.
+
+## Claude
+
+Claude features call the Anthropic API from the Worker. Nothing is sent until someone switches Claude on for a board (board menu → Claude on this board) and then asks it to do something; it then sees only that board.
+
+1. In the [Claude Console](https://platform.claude.com), create an API key for this app and set a monthly spend limit for its workspace.
+2. In the Cloudflare dashboard, open Workers & Pages → expanse-whiteboard → Settings → Variables and Secrets, and add the **secret** `ANTHROPIC_API_KEY`. Optionally add `AI_DAILY_LIMIT` (default 50): Claude actions per person per day, across all boards.
+
+Every action is logged on its board with tokens and cost (Opus 5.5 at list price). Expect a few cents per action (Claude thinks before answering, and thinking is billed as output); the eval prints real numbers. Without Cloudflare Access the daily allowance is keyed on what the browser reports, so it guards against accidents, not abuse: the Console spend limit is the hard cap. Without the key, the features say Claude is not set up.
+
+Tests run with `AI_MOCK=1`, which swaps the model for a predictable stand-in (themes by colour, a list of log entries), so CI never calls the API. The prompts are checked against real boards with the eval set: `ANTHROPIC_API_KEY=... node evals/run.mjs` runs 10 clustering boards and 3 catch-up histories against the model, prints a pass/fail table with token cost, and saves results to `evals/results/`. `node evals/run.mjs --mock` checks the runner without a key.
 
 ## Sync model
 
