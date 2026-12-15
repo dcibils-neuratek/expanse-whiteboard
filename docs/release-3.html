@@ -1,0 +1,356 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Expanse release 3</title>
+<meta name="claude:search" content="A walkthrough of release 3 of the Expanse team whiteboard: AI features shown on a live mock board. Switch between clustering stickies into themes, generating a board from a prompt, catch me up, workshop to decision doc, sticky assist and a systems kit with an AI design review. Below it, how the AI edits work, guardrails, cost and the build order.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=Space+Grotesk:wght@500;600;700&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:light dark;
+--bg:light-dark(#dff1f7,#06222e);--dot:light-dark(#06222e22,#dff1f71f);--ink:light-dark(#06222e,#e4f3f8);
+--panel:light-dark(#ffffff,#0d3546);--soft:light-dark(#e9f5f9,#174459);--line:light-dark(#06222e1f,#dff1f72e);
+--mute:light-dark(#06222eb3,#e4f3f8b3);--acc:#ff2e7e;--ai:#ff7a2f;--ok:#00a37a;--warn:#e8a100;
+--sh:0 1px 2px light-dark(#06222e1a,#0006),0 8px 28px light-dark(#06222e1f,#0008)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html{scroll-padding-top:72px}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 Inter,system-ui,sans-serif;overflow-x:clip}
+h1,h2,h3{font-family:'Space Grotesk',Inter,sans-serif;line-height:1.05;margin:0}
+h1{font-size:clamp(34px,5vw,52px);font-weight:700}
+h2{font-size:clamp(28px,3.6vw,38px);font-weight:600;margin-bottom:10px}
+h3{font-size:19px;font-weight:600;line-height:1.25}
+p{margin:0 0 12px}
+.band{padding-block:clamp(28px,4vw,56px);padding-inline:max(5vw,16px)}
+.wrap{max-width:1240px;margin:0 auto}
+.lead{font-size:18px;max-width:760px;color:var(--mute);margin-top:12px}
+.lead b{color:var(--ink)}
+.note{font-size:13px;color:var(--mute)}
+.scroll{overflow-x:auto}
+
+/* top */
+.top{padding-bottom:20px}
+.brand{display:flex;align-items:center;gap:10px;font:600 18px 'Space Grotesk',Inter,sans-serif;margin-bottom:22px}
+.logo{width:30px;height:30px;border-radius:8px;background:var(--acc);display:grid;place-items:center}
+.logo i{display:block;width:14px;height:3px;background:#fff;border-radius:2px;box-shadow:0 -5px 0 #fff,0 5px 0 #fff}
+
+/* demo */
+.demo{padding-top:0}
+.tabs{display:flex;gap:6px;overflow-x:auto;padding-bottom:10px;scrollbar-width:thin}
+.tabs button{flex:none;height:44px;padding:0 16px;border-radius:10px;border:1px solid var(--line);background:var(--panel);color:var(--ink);font:500 15px Inter,sans-serif;cursor:pointer}
+.tabs button[aria-selected=true]{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+button:focus-visible,input:focus-visible{outline:2px solid var(--acc);outline-offset:2px}
+.stage{display:grid;grid-template-columns:minmax(0,1fr) 340px;gap:16px;align-items:stretch}
+@media(max-width:900px){.stage{grid-template-columns:minmax(0,1fr)}}
+.boardbox{background:var(--panel);border-radius:16px;box-shadow:var(--sh);padding:10px;display:flex;flex-direction:column;gap:10px}
+.bar{display:flex;align-items:center;gap:8px;flex-wrap:wrap;padding:2px 4px}
+.bar .t{font:600 15px 'Space Grotesk',Inter,sans-serif;margin-right:auto}
+.pill{display:inline-flex;align-items:center;gap:6px;font-size:13px;color:var(--mute)}
+.pill i{width:8px;height:8px;border-radius:50%;background:var(--ok)}
+.go{height:44px;padding:0 16px;border-radius:10px;border:0;background:var(--ai);color:#fff;font:600 15px Inter,sans-serif;cursor:pointer;display:inline-flex;align-items:center;gap:8px}
+.go:disabled{opacity:.55;cursor:default}
+.ghost{height:44px;padding:0 14px;border-radius:10px;border:1px solid var(--line);background:none;color:var(--ink);font:500 14px Inter,sans-serif;cursor:pointer}
+.spark{width:16px;height:16px}
+.board{position:relative;aspect-ratio:16/10;min-width:680px;border-radius:12px;background-color:var(--bg);background-image:radial-gradient(circle,var(--dot) 1px,transparent 1.4px);background-size:18px 18px;overflow:hidden}
+.it{position:absolute;transition:left .7s cubic-bezier(.2,.8,.2,1),top .7s cubic-bezier(.2,.8,.2,1),width .7s,height .7s,opacity .5s,transform .5s;font-size:13px;line-height:1.25}
+.st{background:#ffe45c;color:#06222e;padding:7px;box-shadow:0 2px 5px #06222e26;display:flex;align-items:center;justify-content:center;text-align:center;font-weight:500}
+.st.pk{background:#ffb3cf}.st.bl{background:#a9d8ff}.st.gr{background:#b7efc5}.st.wh{background:#fff}
+.fr{border:2px solid var(--line);background:light-dark(#ffffffb0,#0d3546b0);border-radius:10px}
+.fr b{position:absolute;left:10px;top:-24px;font:600 14px 'Space Grotesk',Inter,sans-serif;white-space:nowrap;color:var(--ink)}
+.fr.ai{border-color:var(--ai)}
+.gone{opacity:0;transform:scale(.85);pointer-events:none}
+.hl{box-shadow:0 0 0 3px var(--bg),0 0 0 6px var(--ai)}
+.cur{position:absolute;transition:left .7s cubic-bezier(.2,.8,.2,1),top .7s cubic-bezier(.2,.8,.2,1),opacity .4s;pointer-events:none;z-index:5}
+.cur svg{width:18px;height:18px;display:block}
+.cur span{display:inline-block;margin:-2px 0 0 12px;background:var(--ai);color:#fff;font:600 12px Inter,sans-serif;padding:2px 8px;border-radius:9px;white-space:nowrap}
+.vote{position:absolute;right:-8px;top:-10px;background:var(--acc);color:#fff;border-radius:12px;min-width:24px;height:24px;font:600 13px/24px Inter,sans-serif;text-align:center;padding:0 6px}
+.prompt{display:flex;gap:8px;flex-wrap:wrap}
+.prompt input{flex:1 1 260px;height:44px;border:1px solid var(--line);border-radius:10px;background:var(--bg);color:var(--ink);padding:0 12px;font:16px Inter,sans-serif}
+.ctx{position:absolute;z-index:6;background:var(--panel);border-radius:10px;box-shadow:var(--sh);display:flex;gap:2px;padding:4px;font-size:13px;transition:opacity .4s}
+.ctx span{padding:6px 10px;border-radius:7px;white-space:nowrap}
+.ctx span.on{background:var(--ai);color:#fff}
+.sug{position:absolute;z-index:6;background:var(--panel);border-radius:12px;box-shadow:var(--sh);padding:12px 14px;width:38%;font-size:13px;transition:opacity .4s}
+.sug s{color:var(--mute)}
+.sug p{margin:6px 0 10px;font-size:14px;font-weight:500}
+.sug .a{display:flex;gap:6px}
+.sug .a span{border:1px solid var(--line);border-radius:7px;padding:4px 10px}
+.sug .a span:first-child{background:var(--ai);border-color:var(--ai);color:#fff}
+/* systems kit nodes */
+.nd{display:flex;flex-direction:column;justify-content:center;gap:2px;padding:6px 10px;border-radius:10px;background:var(--panel);border:2px solid var(--ink);color:var(--ink);box-shadow:0 2px 6px #06222e1f}
+.nd em{font:600 11px Inter,sans-serif;font-style:normal;color:var(--mute)}
+.nd strong{font-weight:600;font-size:13px}
+.nd.agent{border-color:var(--ai)}.nd.agent em{color:var(--ai)}
+.nd.human{border-radius:30px}
+.nd.gate{border-style:dashed;border-color:var(--acc)}.nd.gate em{color:var(--acc)}
+.nd.tool{border-color:#0a5cff}.nd.tool em{color:#0a5cff}
+.nd.data{border-color:var(--ok)}.nd.data em{color:var(--ok)}
+.nd.metric{border-color:var(--warn)}.nd.metric em{color:var(--warn)}
+.nd.bad{box-shadow:0 0 0 3px var(--bg),0 0 0 6px #e5484d}
+.wires{position:absolute;inset:0;width:100%;height:100%;pointer-events:none}
+.wires path{fill:none;stroke:var(--mute);stroke-width:.35;vector-effect:non-scaling-stroke}
+.wires path.red{stroke:#e5484d;stroke-dasharray:4 3;stroke-width:2}
+
+/* side panel */
+.side{background:var(--panel);border-radius:16px;box-shadow:var(--sh);padding:18px 18px 16px;display:flex;flex-direction:column;gap:10px;font-size:15px}
+.side h3{display:flex;align-items:center;gap:8px}
+.side .k{font-size:13px;color:var(--mute)}
+.side ul{margin:0;padding:0;list-style:none;display:flex;flex-direction:column;gap:8px}
+.side li{padding:10px 12px;border-radius:10px;background:var(--soft)}
+.side li b{font-weight:600}
+.side li.r{border-left:4px solid #e5484d}.side li.y{border-left:4px solid var(--warn)}.side li.g{border-left:4px solid var(--ok)}
+.doc{font-size:14px}
+.doc h4{font:600 15px 'Space Grotesk',Inter,sans-serif;margin:10px 0 4px}
+.doc ol,.doc ul{margin:0;padding-left:18px}
+.doc li{background:none;padding:0}
+.bars div{display:flex;align-items:center;gap:8px;font-size:13px;margin:4px 0}
+.bars span:first-child{width:118px;flex:none}
+.bars i{height:10px;border-radius:5px;background:var(--acc);display:block}
+.steps-ai{font-size:13px;color:var(--mute);border-top:1px solid var(--line);padding-top:10px;margin-top:auto}
+
+/* how it works */
+.how{background:var(--ink);color:var(--bg)}
+.how .lead{color:color-mix(in srgb,var(--bg) 75%,transparent)}
+.flow{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:10px;margin-top:24px;counter-reset:s}
+@media(max-width:900px){.flow{grid-template-columns:minmax(0,1fr)}}
+.flow div{background:color-mix(in srgb,var(--bg) 8%,transparent);border-radius:12px;padding:16px;position:relative}
+.flow div::before{counter-increment:s;content:counter(s);display:grid;place-items:center;width:30px;height:30px;border-radius:50%;background:var(--ai);color:#fff;font:600 14px Inter,sans-serif;margin-bottom:10px}
+.flow h3{color:var(--bg);margin-bottom:6px}
+.flow p{font-size:15px;color:color-mix(in srgb,var(--bg) 78%,transparent);margin:0}
+
+/* guardrails */
+.grid3{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:16px;margin-top:20px}
+@media(max-width:900px){.grid3{grid-template-columns:minmax(0,1fr)}}
+.card{background:var(--panel);border-radius:14px;box-shadow:var(--sh);padding:20px}
+.card .big{font:700 34px/1 'Space Grotesk',Inter,sans-serif;margin-bottom:8px}
+.card p{font-size:15px;color:var(--mute);margin:0}
+.card p b{color:var(--ink)}
+
+/* plan */
+.plan{display:flex;flex-direction:column;gap:12px;margin-top:20px}
+.row{display:grid;grid-template-columns:150px minmax(0,1fr) minmax(0,1fr);gap:16px;background:var(--panel);border-radius:14px;box-shadow:var(--sh);padding:18px 20px;align-items:start}
+@media(max-width:760px){.row{grid-template-columns:minmax(0,1fr)}}
+.row .n{font:700 22px 'Space Grotesk',Inter,sans-serif}
+.row .n small{display:block;font:500 13px Inter,sans-serif;color:var(--mute)}
+.row ul{margin:0;padding-left:18px;font-size:15px}
+.row h3{font-size:14px;color:var(--mute);font-family:Inter,sans-serif;font-weight:600;margin-bottom:4px}
+.need{background:var(--acc);color:#fff;border-radius:16px;padding:22px 24px;margin-top:24px;display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:20px}
+@media(max-width:760px){.need{grid-template-columns:minmax(0,1fr)}}
+.need h3{font-size:22px;margin-bottom:8px}
+.need ol{margin:0;padding-left:20px}
+.need li{margin-bottom:6px}
+@media(prefers-reduced-motion:reduce){.it,.cur,.ctx,.sug{transition:none}}
+</style>
+</head>
+<body>
+
+<header class="band top"><div class="wrap">
+  <div class="brand"><span class="logo"><i></i></span>Expanse</div>
+  <h1>Release 3: Claude works on the board with you</h1>
+  <p class="lead"><b>Claude reads the board and edits it like a teammate, with its own cursor.</b> Every change it makes is an ordinary edit you can undo, signed "Claude" in the change stamps. Try each feature below.</p>
+</div></header>
+
+<section class="band demo" aria-label="Interactive demo"><div class="wrap">
+  <div class="tabs" role="tablist" id="tabs"></div>
+  <div class="stage">
+    <div class="boardbox">
+      <div class="bar"><span class="t" id="btitle">Customer interviews · Nov</span><span class="pill"><i></i>Live · 3 here</span><span id="action"></span></div>
+      <div id="promptRow"></div>
+      <div class="scroll"><div class="board" id="board" aria-live="polite"></div></div>
+    </div>
+    <aside class="side" id="side"></aside>
+  </div>
+  <p class="note" style="margin-top:10px">Example content. The board is a mock of the real Expanse UI; results are illustrative of what the model returns.</p>
+</div></section>
+
+<section class="band how"><div class="wrap">
+  <h2>Every AI change is an ordinary edit</h2>
+  <p class="lead">No second data model, no side channel. Claude proposes a structured plan; the board applies it the same way it applies yours.</p>
+  <div class="flow">
+    <div><h3>You ask</h3><p>A button, a selection, or a prompt. The request goes to a route on your Worker, never straight from the browser to Anthropic.</p></div>
+    <div><h3>The board is packed</h3><p>The Board Durable Object sends Claude a compact snapshot: text, positions, frames, votes, comments, change log. Cached, so repeat asks are cheap.</p></div>
+    <div><h3>Claude returns a plan</h3><p>Claude Opus 5.5 answers in a fixed JSON schema: themes and members, items to create, a summary with item links. Never raw coordinates.</p></div>
+    <div><h3>Expanse lays it out</h3><p>A layout engine in the browser turns the plan into positions, frames and sizes, so the result looks like Expanse made it.</p></div>
+    <div><h3>Applied as edits</h3><p>Changes sync to everyone, stamped "Claude", in your undo history. Ctrl+Z reverses the whole action in one step.</p></div>
+  </div>
+</div></section>
+
+<section class="band"><div class="wrap">
+  <h2>Guardrails and cost</h2>
+  <div class="grid3">
+    <div class="card"><div class="big">About $0.05–0.20</div><p><b>Per action, estimated</b> at Opus 5.5 rates ($4 in / $20 out per million tokens) for a board of a few hundred items. A Console spend limit caps the month.</p></div>
+    <div class="card"><div class="big">Off by default</div><p><b>A per-board AI switch</b>, plus a daily allowance per person and a token log per board, so you can see who used what.</p></div>
+    <div class="card"><div class="big">One key, server-side</div><p><b>The API key lives as a Worker secret.</b> Browsers never see it. Only the board you act on is sent, and only when someone presses an AI button.</p></div>
+  </div>
+</div></section>
+
+<section class="band" style="padding-top:0"><div class="wrap">
+  <h2>Build order</h2>
+  <div class="plan" id="plan"></div>
+  <div class="need">
+    <div><h3>What I need from you</h3><ol>
+      <li>An Anthropic API key from the Claude Console, saved as the Worker secret <b>ANTHROPIC_API_KEY</b> (Cloudflare → Workers &amp; Pages → expanse-whiteboard → Settings → Variables and Secrets). Not in chat.</li>
+      <li>A monthly spend limit in the Console.</li>
+    </ol></div>
+    <div><h3>Decisions, with my defaults</h3><ol>
+      <li>AI on for new boards: <b>off</b>, switched on per board.</li>
+      <li>Daily allowance: <b>50 AI actions per person</b>.</li>
+      <li>Model: <b>Opus 5.5 for everything</b>, tuned per feature by effort. Cheaper models only if you choose.</li>
+    </ol></div>
+  </div>
+</div></section>
+
+<script>
+{
+const $=s=>document.querySelector(s);
+const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const SPARK='<svg class="spark" viewBox="0 0 24 24" fill="currentColor"><path d="M12 2l2.2 6.6L21 11l-6.8 2.4L12 20l-2.2-6.6L3 11l6.8-2.4z"/></svg>';
+const CUR='<svg viewBox="0 0 24 24"><path d="M4 3l7 18 2.5-7.5L21 11z" fill="#ff7a2f" stroke="#fff" stroke-width="1.5"/></svg>';
+
+/* ---- cluster scene: same ids before and after, so they glide ---- */
+const NOTES=[
+ ['p1','Annual plan too pricey for small teams','pk'],['o1','Didn’t find the templates',''],['r1','Lost edits on bad wifi','bl'],
+ ['p2','Want per-seat billing','pk'],['o2','Invite flow confusing',''],['r2','Slow past 2k items','bl'],
+ ['p3','Free tier limit hit in a week','pk'],['o3','Wanted a sample board',''],['r3','Export cut long text','bl'],
+ ['p4','Invoice in local currency','pk'],['o4','Import from Miro?',''],['r4','Cursor lag on mobile','bl']];
+const SCAT=[[6,8],[30,5],[55,10],[78,6],[14,38],[40,34],[64,40],[84,36],[4,68],[28,70],[52,66],[76,72]];
+const THEMES=[['Pricing and billing','p'],['Getting started','o'],['Reliability','r']];
+function clusterItems(done){
+ const out=[];const W=12.5,H=19;
+ THEMES.forEach(([name,k],t)=>{const fx=3+t*32.6,fy=12;
+  out.push({id:'f'+k,cls:'fr ai'+(done?'':' gone'),x:fx,y:fy,w:30.5,h:80,html:`<b>${esc(name)}</b>`})});
+ NOTES.forEach(([id,txt,c],i)=>{let x,y;
+  if(done){const t=THEMES.findIndex(([,k])=>id[0]===k),n=+id[1]-1;x=3+t*32.6+2+(n%2)*(W+1.5);y=12+4+Math.floor(n/2)*(H+16)}
+  else[x,y]=SCAT[i];
+  out.push({id,cls:'st '+c,x,y,w:W,h:H,html:esc(txt)})});
+ return out}
+
+/* ---- scenes ---- */
+const S={
+ cluster:{tab:'Cluster into themes',title:'Customer interviews · Nov',
+  action:'Cluster',
+  items:d=>clusterItems(d),
+  cursor:d=>d?[70,6]:[44,50],
+  side:d=>d?`<h3>${SPARK} Clustered into 3 themes</h3><p class="k">12 stickies grouped by meaning, not colour. Claude named each frame from its contents.</p>
+   <ul><li><b>Pricing and billing</b> · 4 notes. Common thread: small teams hit limits before seeing value.</li><li><b>Getting started</b> · 4 notes. Templates and invites are hard to find.</li><li><b>Reliability</b> · 4 notes. Offline edits and big boards.</li></ul>
+   <p class="steps-ai">One undo step reverses it. Stickies keep their colour, text and authors.</p>`
+   :`<h3>${SPARK} Cluster into themes</h3><p>Select stickies (or nothing, for the whole board) and press <b>Cluster</b>. Claude groups them by meaning, names each group, and Expanse draws a frame around each one.</p>
+   <p class="k">Typical use: after a brainstorm or a round of interview notes. Works on hundreds of stickies.</p><p class="steps-ai">Effort: medium. Returns themes and member ids; layout is done by Expanse.</p>`},
+ generate:{tab:'Generate a board',title:'New board',
+  action:null,prompt:'Retro for the Q4 launch, 6 people, 45 minutes',
+  items:d=>d?[
+   {id:'g1',cls:'fr ai',x:3,y:10,w:22.5,h:62,html:'<b>Went well</b>'},{id:'g2',cls:'fr ai',x:27,y:10,w:22.5,h:62,html:'<b>Didn’t go well</b>'},
+   {id:'g3',cls:'fr ai',x:51,y:10,w:22.5,h:62,html:'<b>Try next time</b>'},{id:'g4',cls:'fr ai',x:75,y:10,w:22,h:62,html:'<b>Actions · owner · date</b>'},
+   {id:'g5',cls:'st',x:6,y:16,w:16,h:17,html:'Launch day had no downtime'},{id:'g6',cls:'st pk',x:30,y:16,w:16,h:17,html:'Pricing page changed twice in launch week'},
+   {id:'g7',cls:'st gr',x:54,y:16,w:16,h:17,html:'Freeze copy 3 days before launch'},{id:'g8',cls:'st wh',x:78,y:16,w:16,h:17,html:'Add your first action here'},
+   {id:'g9',cls:'st wh',x:3,y:78,w:44,h:14,html:'Agenda: 5 min silent writing → cluster → vote 3 each → actions'},
+   {id:'g10',cls:'st wh',x:50,y:78,w:24,h:14,html:'Timer ready: 5 min'}]:[],
+  cursor:d=>d?[60,80]:[46,40],
+  side:d=>d?`<h3>${SPARK} Board ready</h3><p class="k">4 frames, 6 starter notes, an agenda and a timer preset. Claude chose the format from your prompt; you can regenerate or undo.</p>
+   <ul><li><b>Structure</b> follows a start/stop/continue retro with an actions lane.</li><li><b>Seeds</b> are examples to unblock the room, marked white so they are easy to delete.</li><li><b>Facilitation</b> uses release 2: a vote with 3 votes each and a 5-minute timer are one click away.</li></ul>`
+   :`<h3>${SPARK} Generate a board</h3><p>Describe the session. Claude picks a structure (retro, roadmap, journey map, org design, system map) and returns it as frames, notes and connectors.</p>
+   <p class="k">Starts from an empty board or adds beside what is there. Templates stay for when you know what you want.</p><p class="steps-ai">Effort: high. Streams in, so the board fills while you watch.</p>`},
+ catchup:{tab:'Catch me up',title:'Q1 planning',
+  action:'Catch me up',
+  items:d=>[
+   {id:'c0',cls:'fr',x:3,y:10,w:45,h:82,html:'<b>Pricing</b>'},{id:'c00',cls:'fr',x:52,y:10,w:45,h:82,html:'<b>Onboarding</b>'},
+   {id:'c1',cls:'st pk'+(d?' hl':''),x:6,y:16,w:12,h:18,html:'Annual plan at 20% off'},{id:'c2',cls:'st pk'+(d?' hl':''),x:20,y:16,w:12,h:18,html:'Per-seat from 5 seats'},
+   {id:'c3',cls:'st pk'+(d?' hl':''),x:34,y:16,w:12,h:18,html:'Usage-based tier'},{id:'c4',cls:'st',x:6,y:40,w:12,h:18,html:'Keep free tier at 3 boards'},
+   {id:'c5',cls:'st',x:20,y:40,w:12,h:18,html:'Student discount'},
+   {id:'c6',cls:'st bl'+(d?' hl':''),x:55,y:16,w:12,h:18,html:'Sample board on signup'},{id:'c7',cls:'st bl',x:69,y:16,w:12,h:18,html:'Shorter invite flow'},
+   {id:'c8',cls:'st bl',x:83,y:16,w:12,h:18,html:'Checklist in first board'}],
+  votes:d=>d?{c1:7,c2:4,c3:1}:{c1:7,c2:4,c3:1},
+  cursor:d=>d?[30,60]:[70,60],
+  side:d=>d?`<h3>${SPARK} Since yesterday, 4:10 pm</h3>
+   <ul><li><b>Pricing vote ended.</b> "Annual plan at 20% off" won with 7 of 12 votes; per-seat came second.</li>
+   <li><b>Ana added 3 notes</b> to Pricing, including a usage-based tier nobody has discussed yet.</li>
+   <li><b>Diego moved</b> "Sample board on signup" into Onboarding and deleted 2 duplicates.</li>
+   <li><b>1 open question for you:</b> Ana asked @you in a comment whether annual billing needs legal review.</li></ul>
+   <p class="steps-ai">Each line links to the items; the outlined ones on the board are what changed. Built on release 2's change stamps and activity log.</p>`
+   :`<h3>${SPARK} Catch me up</h3><p>Opening a board you were away from already says "12 changes since you were here". <b>Catch me up</b> turns that into a briefing: what was decided, what moved, what needs you.</p>
+   <p class="k">Uses the activity log, change stamps, vote results and comments, so it can say who did what, not just what is different.</p><p class="steps-ai">Effort: low. Fast and cheap; the log does most of the work.</p>`},
+ decide:{tab:'Workshop → decision doc',title:'Q1 planning',
+  action:'Write decision doc',
+  items:d=>S.catchup.items(false),votes:()=>({c1:7,c2:4,c3:1}),cursor:d=>d?[90,8]:[50,50],
+  side:d=>d?`<h3>${SPARK} Decision: Q1 pricing</h3><div class="doc">
+   <h4>Decision</h4><p>Launch an annual plan at 20% off in January. Per-seat pricing is next, after we see annual uptake.</p>
+   <h4>Votes</h4><div class="bars"><div><span>Annual at 20% off</span><i style="width:58%"></i>7</div><div><span>Per-seat from 5</span><i style="width:33%"></i>4</div><div><span>Usage-based tier</span><i style="width:8%"></i>1</div></div>
+   <h4>Open questions</h4><ul><li>Does annual billing need legal review? (Ana, in a comment)</li><li>What happens to the free tier? No note reached a vote.</li></ul>
+   <h4>Owners</h4><ul><li>Pricing page: Diego, by Jan 10</li></ul></div>
+   <p class="steps-ai">Copy as Markdown, or save as a frame on the board. Owners come from @mentions in action notes.</p>`
+   :`<h3>${SPARK} Workshop → decision doc</h3><p>After a session, one click writes the record: the decision, the options and their votes, open questions from comments, and owners from @mentions.</p>
+   <p class="k">The record people never write, written while the room is still there to correct it.</p><p class="steps-ai">Effort: high. Cites the items it used, so every claim links back to the board.</p>`},
+ assist:{tab:'Sticky assist',title:'Customer interviews · Nov',
+  action:'Sharpen',
+  items:d=>[{id:'a1',cls:'st bl',x:8,y:20,w:16,h:24,html:d?'Invite flow: 4 of 6 users missed the “Copy link” step':'people dont get the invite thing'},
+   {id:'a2',cls:'st',x:30,y:52,w:13,h:20,html:'Templates hidden'},{id:'a3',cls:'st pk',x:47,y:58,w:13,h:20,html:'Too pricey'}],
+  extra:d=>`<div class="ctx" style="left:6%;top:7%"><span>Colour</span><span class="on">Sharpen</span><span>Split</span><span>Expand</span><span>Translate</span></div>`+
+   (d?'':`<div class="sug" style="left:28%;top:14%"><s>people dont get the invite thing</s><p>Invite flow: 4 of 6 users missed the “Copy link” step</p><div class="a"><span>Replace</span><span>Keep both</span><span>Try again</span></div></div>`),
+  cursor:d=>d?[24,30]:[18,9],
+  side:d=>d?`<h3>${SPARK} Replaced</h3><p>The sticky now says what was actually observed. The original is one undo away.</p><ul><li><b>Split</b> turns a long note into one idea per sticky.</li><li><b>Expand</b> adds 3 to 5 related ideas beside it.</li><li><b>Translate</b> for mixed-language teams.</li></ul>`
+   :`<h3>${SPARK} Sticky assist</h3><p>Select a sticky and the toolbar offers <b>Sharpen</b>, <b>Split</b>, <b>Expand</b> and <b>Translate</b>. You see the suggestion before anything changes.</p>
+   <p class="k">Press Sharpen above to accept the suggestion.</p><p class="steps-ai">Effort: low. Under two seconds; only the selected notes are sent.</p>`},
+ systems:{tab:'Systems kit',title:'Support operations · v2',
+  action:'Review system',
+  items:d=>[
+   {id:'s1',cls:'nd human',x:3,y:38,w:15,h:15,html:'<em>Human role</em><strong>Support lead</strong>'},
+   {id:'s2',cls:'nd agent',x:24,y:16,w:17,h:15,html:'<em>Agent</em><strong>Triage agent</strong>'+(d?'':'')},
+   {id:'s3',cls:'nd data',x:24,y:62,w:17,h:15,html:'<em>Data source</em><strong>Customer history</strong>'},
+   {id:'s4',cls:'nd tool',x:47,y:8,w:17,h:15,html:'<em>Tool · read</em><strong>Zendesk</strong>'},
+   {id:'s5',cls:'nd gate',x:47,y:42,w:17,h:15,html:'<em>Approval gate</em><strong>Refund over $200</strong>'},
+   {id:'s6',cls:'nd tool'+(d?' bad':''),x:72,y:42,w:17,h:15,html:'<em>Tool · write</em><strong>Stripe refunds</strong>'},
+   {id:'s7',cls:'nd agent'+(d?' bad':''),x:47,y:74,w:17,h:15,html:'<em>Agent</em><strong>Auto-refund agent</strong>'},
+   {id:'s8',cls:'nd metric',x:72,y:10,w:17,h:15,html:'<em>Metric</em><strong>First reply under 2 h</strong>'}],
+  wires:d=>[['M18 45 L24 23'],['M41 23 L47 15'],['M41 23 L47 49'],['M64 49 L72 49'],['M41 69 L47 81'],['M64 81 L80 57',d?'red':''],['M18 45 L24 69'],['M41 20 L72 17']],
+  cursor:d=>d?[80,62]:[30,40],
+  side:d=>d?`<h3>${SPARK} System review · 3 findings</h3><ul>
+   <li class="r"><b>Unguarded write.</b> The auto-refund agent calls Stripe refunds without passing the approval gate. Route it through "Refund over $200", or cap it below $200.</li>
+   <li class="y"><b>No metric on the auto-refund agent.</b> Add one (refund rate, reversals) so you know if it drifts.</li>
+   <li class="g"><b>Data access is minimal.</b> Triage only reads Zendesk and history. Good.</li></ul>
+   <p class="steps-ai">Release 4 compiles this board into an agent spec you can deploy, starting with Claude Managed Agents.</p>`
+   :`<h3>${SPARK} Systems kit</h3><p>Design an AI-native operation on the board with typed parts: <b>agents</b>, <b>human roles</b>, <b>tools</b> (read or write), <b>data sources</b>, <b>approval gates</b> and <b>metrics</b>, wired with connectors.</p>
+   <p class="k">They are ordinary board items with a type, so voting, comments and presenting all work on them.</p><p class="steps-ai">Review system: Claude checks the design for unguarded writes, missing owners, missing metrics and loops.</p>`}
+};
+const ORDER=['cluster','generate','catchup','decide','assist','systems'];
+let cur='cluster',done=false;
+const nodes=new Map();
+
+function render(){const sc=S[cur],b=$('#board');
+ $('#btitle').textContent=sc.title;
+ $('#action').innerHTML=sc.action?`<button class="go" id="run"${done?' disabled':''}>${SPARK}${esc(done?'Done':sc.action)}</button>${done?' <button class="ghost" id="undo">Undo</button>':''}`:'';
+ $('#promptRow').innerHTML=sc.prompt?`<form class="prompt" id="pf"><input id="pin" aria-label="Describe the board" value="${esc(sc.prompt)}"><button class="go"${done?' disabled':''}>${SPARK}${done?'Generated':'Generate'}</button>${done?'<button type="button" class="ghost" id="undo">Undo</button>':''}</form>`:'';
+ const items=sc.items(done),keep=new Set(items.map(i=>i.id)),votes=sc.votes?sc.votes(done):{};
+ for(const [id,el] of nodes)if(!keep.has(id)){el.remove();nodes.delete(id)}
+ for(const it of items){let el=nodes.get(it.id);
+  if(!el){el=document.createElement('div');nodes.set(it.id,el);b.appendChild(el)}
+  el.className='it '+it.cls;Object.assign(el.style,{left:it.x+'%',top:it.y+'%',width:it.w+'%',height:it.h+'%'});
+  el.innerHTML=it.html+(votes[it.id]?`<span class="vote">${votes[it.id]}</span>`:'')}
+ let w=b.querySelector('.wires');if(sc.wires){if(!w){w=document.createElementNS('http://www.w3.org/2000/svg','svg');w.setAttribute('class','wires');w.setAttribute('viewBox','0 0 100 100');w.setAttribute('preserveAspectRatio','none');b.prepend(w)}
+  w.innerHTML=sc.wires(done).map(([d,c])=>`<path d="${d}" class="${c||''}"/>`).join('')}else if(w)w.remove();
+ b.querySelectorAll('.x').forEach(e=>e.remove());
+ if(sc.extra){const x=document.createElement('div');x.className='x';x.innerHTML=sc.extra(done);b.appendChild(x)}
+ let c=b.querySelector('.cur');if(!c){c=document.createElement('div');c.className='cur';c.innerHTML=CUR+'<span>Claude</span>';b.appendChild(c)}
+ const [cx,cy]=sc.cursor(done);c.style.left=cx+'%';c.style.top=cy+'%';b.appendChild(c);
+ $('#side').innerHTML=sc.side(done);
+ $('#tabs').innerHTML=ORDER.map(k=>`<button role="tab" id="t-${k}" aria-selected="${k===cur}" data-k="${k}">${esc(S[k].tab)}</button>`).join('')}
+
+function go(){done=true;render()}
+document.addEventListener('click',e=>{const t=e.target.closest('button');if(!t)return;
+ if(t.dataset.k){cur=t.dataset.k;done=false;nodes.forEach(el=>el.remove());nodes.clear();render();return}
+ if(t.id==='run')go();else if(t.id==='undo'){done=false;render()}});
+document.addEventListener('submit',e=>{if(e.target.id==='pf'){e.preventDefault();go()}});
+$('#tabs').addEventListener('keydown',e=>{if(e.key!=='ArrowRight'&&e.key!=='ArrowLeft')return;const i=ORDER.indexOf(cur)+(e.key==='ArrowRight'?1:-1);
+ cur=ORDER[(i+ORDER.length)%ORDER.length];done=false;nodes.forEach(el=>el.remove());nodes.clear();render();$('#t-'+cur).focus()});
+
+const PLAN=[
+ ['3a','First','The AI foundation, and the two features you will use every week.',['Worker routes, API key as a secret, structured output, prompt caching','Per-board AI switch, daily allowance, token log','Edits authored by "Claude", one undo step per action','Cluster into themes','Catch me up'],['A board of 200 stickies clusters in under 20 s','Catch me up cites only real changes from the log','Mocked API in CI; a 10-board eval run against the real model']],
+ ['3b','Second','From blank page to written record.',['Generate a board from a prompt, streamed','Workshop → decision doc, copied as Markdown or kept on the board','Sticky assist: sharpen, split, expand, translate'],['Generated boards use real frames, not text walls','Every claim in a decision doc links to a board item']],
+ ['3c','Third','Designing AI-native operations.',['Systems kit: agent, human role, tool, data source, approval gate, metric','System review with findings linked to the parts','Spec export (the bridge to release 4)'],['Run two Neuratek engagements through it before building the release 4 bridge to Managed Agents']]];
+$('#plan').innerHTML=PLAN.map(([n,w,lead,ship,bar])=>`<div class="row"><div class="n">${n}<small>${w}</small></div>
+ <div><h3>${esc(lead)}</h3><ul>${ship.map(s=>`<li>${esc(s)}</li>`).join('')}</ul></div>
+ <div><h3>Done when</h3><ul>${bar.map(s=>`<li>${esc(s)}</li>`).join('')}</ul></div></div>`).join('');
+render();
+}
+</script>
+</body>
+</html>
